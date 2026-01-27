@@ -24,7 +24,7 @@ jobs:
           xcode-select -p
 
       - name: Create Secrets.plist from GitHub Secrets
-        working-directory: GLOBE
+        working-directory: CoToCoTo
         run: |
           echo "Generating Secrets.plist"
           cat > Secrets.plist <<EOF
@@ -44,16 +44,16 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
 
       - name: List schemes
-        run: xcodebuild -list -project GLOBE.xcodeproj
+        run: xcodebuild -list -project CoToCoTo.xcodeproj
 
       - name: Build
-        run: xcodebuild -project GLOBE.xcodeproj -scheme GLOBE -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 15' build | xcpretty
+        run: xcodebuild -project CoToCoTo.xcodeproj -scheme CoToCoTo -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 15' build | xcpretty
         env:
           NSUnbufferedIO: YES
         shell: bash
 
-      - name: Run unit tests (GLOBETests only)
-        run: xcodebuild -project GLOBE.xcodeproj -scheme GLOBE -destination 'platform=iOS Simulator,name=iPhone 15' -enableCodeCoverage YES test -only-testing:GLOBETests | xcpretty
+      - name: Run unit tests (CoToCoToTests only)
+        run: xcodebuild -project CoToCoTo.xcodeproj -scheme CoToCoTo -destination 'platform=iOS Simulator,name=iPhone 15' -enableCodeCoverage YES test -only-testing:CoToCoToTests | xcpretty
         env:
           NSUnbufferedIO: YES
         shell: bash

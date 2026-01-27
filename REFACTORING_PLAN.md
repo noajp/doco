@@ -1,9 +1,9 @@
-# GLOBE 包括的リファクタリング計画書
+# DoCo 包括的リファクタリング計画書
 *Claude Code による段階的プロジェクト改善プラン*
 
 ## 📋 エグゼクティブサマリー
 
-GLOBEプロジェクトの包括的分析に基づき、本リファクタリング計画では主要なアーキテクチャ改善、統合機会、構造最適化を特定し、保守性、パフォーマンス、開発者体験の向上を目指します。
+DoCoプロジェクトの包括的分析に基づき、本リファクタリング計画では主要なアーキテクチャ改善、統合機会、構造最適化を特定し、保守性、パフォーマンス、開発者体験の向上を目指します。
 
 ### 現在の状態分析
 - **プロジェクト成熟度**: 85%完了、堅固な基盤
@@ -191,14 +191,14 @@ CreatePostViewModel.swift (195行)
 ### [x] 1. @StateObject → @EnvironmentObject 移行 ✅ 完了
 
 **実施内容:**
-- GlobeApp.swiftで5つの主要シングルトンを@StateObjectとして初期化
+- DoCoApp.swiftで5つの主要シングルトンを@StateObjectとして初期化
 - 全Viewファイル（29箇所）を@EnvironmentObjectに変換
 
 **変更内容:**
 ```swift
-// GlobeApp.swift
+// DoCoApp.swift
 @main
-struct GlobeApp: App {
+struct DoCoApp: App {
     @StateObject private var authManager = AuthManager.shared
     @StateObject private var postManager = PostManager.shared
     @StateObject private var appSettings = AppSettings.shared
@@ -249,7 +249,7 @@ struct GlobeApp: App {
 **実施内容:**
 - FollowManager.swift新規作成（158行）
 - 3つのViewファイルからFollow/Unfollowロジックを統合
-- GlobeApp.swiftにEnvironmentObjectとして追加
+- DoCoApp.swiftにEnvironmentObjectとして追加
 
 **FollowManager.swift の機能:**
 ```swift
@@ -349,7 +349,7 @@ Supabase Client (Network)
    - `@available(*, deprecated)` で非推奨化
    - 後方互換性維持（既存コードは動作継続）
 
-3. **GlobeApp.swift 更新** - ✅ 完了
+3. **DoCoApp.swift 更新** - ✅ 完了
    - PostServiceをEnvironmentObjectとして追加
    - 全Viewで利用可能に
 
@@ -396,7 +396,7 @@ Supabase Client (Network)
 - PostService.swift (477行)
 
 **ファイル更新:**
-- GlobeApp.swift (EnvironmentObject追加: 5→7個)
+- DoCoApp.swift (EnvironmentObject追加: 5→7個)
 - SupabaseService.swift (Facade化、deprecation追加)
 - 29個のViewファイル (@StateObject→@EnvironmentObject)
 - 3個のViewファイル (FollowManager統合)
@@ -602,14 +602,14 @@ class PostRepository: BaseRepository {
 
 **削除されたファイル:**
 ```
-✓ GLOBE/Views/Profile/STILLEditProfileView.swift (0行)
-✓ GLOBE/Views/Auth/AuthenticationView.swift (237行)
-✓ GLOBE/Views/Components/PostTypeSelector.swift (160行)
-✓ GLOBE/Views/Components/CommentsSheet.swift (243行)
-✓ GLOBE/Views/Components/ProfileImageView.swift (118行)
-✓ GLOBE/Views/Components/LiquidGlassBackground.swift (59行)
-✓ GLOBE/Views/Components/HeaderView.swift (71行)
-✓ GLOBE/Views/Components/LiquidGlassTabBar.swift (117行)
+✓ DoCo/Views/Profile/STILLEditProfileView.swift (0行)
+✓ DoCo/Views/Auth/AuthenticationView.swift (237行)
+✓ DoCo/Views/Components/PostTypeSelector.swift (160行)
+✓ DoCo/Views/Components/CommentsSheet.swift (243行)
+✓ DoCo/Views/Components/ProfileImageView.swift (118行)
+✓ DoCo/Views/Components/LiquidGlassBackground.swift (59行)
+✓ DoCo/Views/Components/HeaderView.swift (71行)
+✓ DoCo/Views/Components/LiquidGlassTabBar.swift (117行)
 ```
 
 **修正されたファイル:**

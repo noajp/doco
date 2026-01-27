@@ -1,4 +1,4 @@
-# CLAUDE.md - GLOBE Project Development Hub
+# CLAUDE.md - DoCo Project Development Hub
 
 > **Version**: 3.0 | **Last Updated**: 2025-11-28 | **Target**: V1 Release
 
@@ -68,8 +68,8 @@ Jiraチケットを **Single Source of Truth（唯一の信頼できる情報源
 
 | 項目 | 値 |
 |------|-----|
-| **Project Name** | GLOBE |
-| **Project Key** | GLOBE |
+| **Project Name** | DoCo |
+| **Project Key** | DoCo |
 | **Cloud ID** | `fc92ad94-207f-4904-bfe0-d5cf7326909b` |
 | **URL** | https://ntakanori2000.atlassian.net |
 ## 🔄 Development Workflow Best Practices
@@ -117,7 +117,7 @@ Jiraチケットを **Single Source of Truth（唯一の信頼できる情報源
 ```markdown
 1. **コードをコミット**
    - コミットメッセージにチケット番号を含める
-   - 例: "GLOBE-1: Apple Sign Inのセッション検証を修正"
+   - 例: "DoCo-1: Apple Sign Inのセッション検証を修正"
 
 2. **Jiraに完了報告**
    - 実装内容のサマリー
@@ -150,13 +150,13 @@ Jiraチケットを **Single Source of Truth（唯一の信頼できる情報源
 
 ```bash
 # 未完了チケットの確認
-jql: "project = GLOBE AND status != Done ORDER BY priority DESC"
+jql: "project = DoCo AND status != Done ORDER BY priority DESC"
 
 # 長期間停滞しているチケット
-jql: "project = GLOBE AND status = 'In Progress' AND updated < -7d"
+jql: "project = DoCo AND status = 'In Progress' AND updated < -7d"
 
 # 高優先度チケットの確認
-jql: "project = GLOBE AND priority = High AND status != Done"
+jql: "project = DoCo AND priority = High AND status != Done"
 ```
 
 ---
@@ -209,7 +209,7 @@ DBから削除されたユーザーがログイン状態のまま残る問題を
 
 ## 🏗️ Project Context
 
-### GLOBE App Overview
+### DoCo App Overview
 
 | 項目 | 値 |
 |------|-----|
@@ -227,7 +227,7 @@ DBから削除されたユーザーがログイン状態のまま残る問題を
 
 ### Key Directories
 ```
-GLOBE/
+DoCo/
 ├── ViewModels/AuthManager.swift  # 認証管理（重要）
 ├── Views/Auth/                   # 認証画面
 ├── Views/Components/MapContentView.swift  # マップ表示
@@ -268,13 +268,13 @@ GLOBE/
 //======================================================================
 // MARK: - FileName.swift
 // Purpose: Brief description
-// Path: GLOBE/Path/To/File.swift
+// Path: DoCo/Path/To/File.swift
 //======================================================================
 ```
 
 ### Commit Message Format
 ```
-GLOBE-X: 簡潔な説明
+DoCo-X: 簡潔な説明
 
 - 詳細1
 - 詳細2
@@ -317,7 +317,7 @@ GLOBE-X: 簡潔な説明
 ```markdown
 1. このCLAUDE.mdを読む
 2. Jiraの最新状態を確認
-   - jql: "project = GLOBE ORDER BY updated DESC"
+   - jql: "project = DoCo ORDER BY updated DESC"
 3. 前回のセッションサマリーを確認
 4. 優先順位の高いチケットから作業開始
 ```
@@ -340,8 +340,8 @@ mcp__supabase__apply_migration project_id: kkznkqshpdzlhtuawasm name: "..." quer
 
 ### Build
 ```bash
-cd /Users/nakanotakanori/Dev/GLOBE
-xcodebuild -project GLOBE.xcodeproj -scheme GLOBE build
+cd /Users/nakanotakanori/Dev/DoCo
+xcodebuild -project DoCo.xcodeproj -scheme DoCo build
 ```
 
 ---
@@ -393,7 +393,7 @@ V1リリースの成功基準：
 
 ```markdown
 ## 機能完成度
-- [ ] 全てのGLOBEチケットがDone
+- [ ] 全てのDoCoチケットがDone
 - [ ] 重大なバグがゼロ
 - [ ] セキュリティレビュー完了
 

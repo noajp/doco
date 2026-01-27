@@ -1,4 +1,4 @@
-# SwiftLint Configuration for GLOBE Project
+# SwiftLint Configuration for CoToCoTo Project
 # Purpose: Code quality and consistency enforcement
 # Updated: Phase 8 - Developer Experience Enhancement
 
@@ -239,7 +239,7 @@ switch_case_alignment:
 trailing_closure:
   only_single_muted_parameter: true
 
-# Custom Rules for GLOBE Project
+# Custom Rules for CoToCoTo Project
 custom_rules:
   # Security: Prevent hardcoded secrets
   no_hardcoded_secrets:
@@ -291,9 +291,9 @@ custom_rules:
 
 # Included/Excluded Paths
 included:
-  - GLOBE
-  - GLOBETests
-  - GLOBEUITests
+  - CoToCoTo
+  - CoToCoToTests
+  - CoToCoToUITests
 
 excluded:
   - Carthage
@@ -306,8 +306,8 @@ excluded:
 
 # Specific file exclusions
 excluded_paths:
-  - "GLOBE/Generated"
-  - "GLOBETests/Generated"
+  - "CoToCoTo/Generated"
+  - "CoToCoToTests/Generated"
   - "*.generated.swift"
   - "*+Generated.swift"
 

@@ -1,4 +1,4 @@
-# GLOBE Production Setup Guide
+# DoCo Production Setup Guide
 
 本番環境への移行に向けた設定ガイド
 
@@ -51,7 +51,7 @@ Supabase Dashboard → Project Settings → Auth → SMTP Settings
 ```
 Enable Custom SMTP: ON
 Sender email: noreply@yourdomain.com
-Sender name: GLOBE
+Sender name: DoCo
 Host: smtp.sendgrid.net (SendGridの例)
 Port: 587
 Username: apikey
@@ -69,7 +69,7 @@ Supabase Dashboard → Authentication → Email Templatesで以下をカスタ�
 ### Confirm signup
 サインアップ時の確認メール
 ```html
-<h2>Welcome to GLOBE!</h2>
+<h2>Welcome to DoCo!</h2>
 <p>Click the link below to verify your email address:</p>
 <p><a href="{{ .ConfirmationURL }}">Verify Email</a></p>
 ```
@@ -77,7 +77,7 @@ Supabase Dashboard → Authentication → Email Templatesで以下をカスタ�
 ### Magic Link
 マジックリンクログイン用（必要に応じて）
 ```html
-<h2>GLOBE Login</h2>
+<h2>DoCo Login</h2>
 <p>Click the link below to sign in:</p>
 <p><a href="{{ .ConfirmationURL }}">Sign In</a></p>
 ```
@@ -151,9 +151,9 @@ Site URL: https://yourdomain.com (本番環境のURL、開発中は仮のURLでO
 
 Redirect URLs:
   - https://yourdomain.com/**
-  - globe://auth/callback
-  - globe://email-confirmation
-  - globe://**
+  - doco://auth/callback
+  - doco://email-confirmation
+  - doco://**
 ```
 
 ### Deep Link設定（重要）
@@ -169,7 +169,7 @@ Redirect URLs:
             <string>globe</string>
         </array>
         <key>CFBundleURLName</key>
-        <string>com.yourcompany.globe</string>
+        <string>com.doco.app</string>
     </dict>
 </array>
 ```
@@ -180,7 +180,7 @@ Redirect URLs:
 - `{{ .ConfirmationURL }}` が正しく設定されているか確認
 
 #### 3. アプリでDeep Linkを処理
-GLOBEApp.swiftに以下を追加:
+DoCoApp.swiftに以下を追加:
 
 ```swift
 .onOpenURL { url in

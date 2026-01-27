@@ -1,4 +1,4 @@
-# Service Layer Architecture - GLOBE Project
+# Service Layer Architecture - DoCo Project
 
 ## 📋 Current State Analysis
 

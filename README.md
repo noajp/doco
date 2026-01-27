@@ -1,4 +1,4 @@
-# 🌍 GLOBE - Location-Based Social Media App
+# 🌍 DoCo - Location-Based Social Media App
 
 <div align="center">
 
@@ -17,7 +17,7 @@
 
 ## 📱 Overview
 
-GLOBEは、位置情報に基づいて投稿を地図上に表示する革新的なソーシャルメディアアプリです。ユーザーは現在地や任意の場所に写真やテキストを投稿し、他のユーザーの投稿を地図上で探索できます。投稿は24時間後に自動的に消去され、常に新鮮なコンテンツが表示されます。
+DoCoは、位置情報に基づいて投稿を地図上に表示する革新的なソーシャルメディアアプリです。ユーザーは現在地や任意の場所に写真やテキストを投稿し、他のユーザーの投稿を地図上で探索できます。投稿は24時間後に自動的に消去され、常に新鮮なコンテンツが表示されます。
 
 ### ✨ Features
 
@@ -64,15 +64,15 @@ GLOBEは、位置情報に基づいて投稿を地図上に表示する革新的
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/yourusername/GLOBE.git
-cd GLOBE
+git clone https://github.com/yourusername/DoCo.git
+cd DoCo
 ```
 
 ### 2. Install Dependencies
 
 ```bash
 # SwiftPMの依存関係は自動的に解決されます
-open GLOBE.xcodeproj
+open DoCo.xcodeproj
 ```
 
 ### 3. Environment Setup
@@ -84,7 +84,7 @@ open GLOBE.xcodeproj
 2. **Configure Credentials**:
    ```bash
    # Info.plist を Secrets.plist にコピー
-   cp Info.plist GLOBE/Secrets.plist
+   cp Info.plist DoCo/Secrets.plist
 
    # Secrets.plist を編集して実際の認証情報を入力
    # YOUR_SUPABASE_URL_HERE → あなたのSupabase URL
@@ -103,17 +103,17 @@ open GLOBE.xcodeproj
 
 ```bash
 # Command Line
-xcodebuild -project GLOBE.xcodeproj -scheme GLOBE build
+xcodebuild -project DoCo.xcodeproj -scheme DoCo build
 
 # または Xcode で
-# 1. GLOBE.xcodeproj を開く
+# 1. DoCo.xcodeproj を開く
 # 2. Target device を選択
 # 3. Cmd+R で実行
 ```
 
 ## 📐 Architecture
 
-GLOBEは**MVVM (Model-View-ViewModel)** パターンを採用しています。SwiftUIの`@StateObject`/`@ObservableObject`と相性が良く、シンプルで保守しやすい構成です。
+DoCoは**MVVM (Model-View-ViewModel)** パターンを採用しています。SwiftUIの`@StateObject`/`@ObservableObject`と相性が良く、シンプルで保守しやすい構成です。
 
 ### 🎯 アーキテクチャの意図
 
@@ -126,7 +126,7 @@ GLOBEは**MVVM (Model-View-ViewModel)** パターンを採用しています。S
 ### 📂 ディレクトリ構造と責任
 
 ```
-GLOBE/
+DoCo/
 ├── 📱 Views/                # View層 - UIの表示とユーザー操作
 │   ├── Main/               • メインタブビュー
 │   ├── Auth/               • ログイン・サインアップ画面
@@ -160,7 +160,7 @@ GLOBE/
 │   └── UIImage+Extensions.swift • Swift拡張機能
 │
 ├── 🚀 App/                  # アプリケーション層
-│   ├── GlobeApp.swift      • アプリケーション起動点
+│   ├── DoCoApp.swift      • アプリケーション起動点
 │   └── ContentView.swift   • ルートビュー
 │
 └── 🗄️ Database/             # インフラ層
@@ -357,17 +357,17 @@ class BadPostManager: BadBaseManager { }
 
 ```bash
 # テスト実行
-xcodebuild test -scheme GLOBE -destination "platform=iOS Simulator,name=iPhone 16 Pro"
+xcodebuild test -scheme DoCo -destination "platform=iOS Simulator,name=iPhone 16 Pro"
 
 # ビルドクリーン
-xcodebuild clean -project GLOBE.xcodeproj -scheme GLOBE
+xcodebuild clean -project DoCo.xcodeproj -scheme DoCo
 
 # シミュレータ起動
 open -a Simulator
 xcrun simctl boot "iPhone 16 Pro"
 
 # ログ確認
-xcrun simctl spawn booted log stream --predicate 'subsystem == "com.yourcompany.GLOBE"'
+xcrun simctl spawn booted log stream --predicate 'subsystem == "com.yourcompany.DoCo"'
 ```
 
 ### Debug Features
@@ -392,7 +392,7 @@ xcrun simctl spawn booted log stream --predicate 'subsystem == "com.yourcompany.
 
 2. **実機の場合**:
    - 設定 > プライバシー > 位置情報サービス を確認
-   - GLOBEアプリの権限が「使用中のみ」になっているか確認
+   - DoCoアプリの権限が「使用中のみ」になっているか確認
 </details>
 
 <details>
@@ -480,6 +480,6 @@ xcrun simctl spawn booted log stream --predicate 'subsystem == "com.yourcompany.
 
 **Made with ❤️ and SwiftUI**
 
-[Report Bug](https://github.com/yourusername/GLOBE/issues) • [Request Feature](https://github.com/yourusername/GLOBE/issues)
+[Report Bug](https://github.com/yourusername/DoCo/issues) • [Request Feature](https://github.com/yourusername/DoCo/issues)
 
 </div>
