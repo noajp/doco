@@ -12,6 +12,9 @@ struct DoCoApp: App {
     @StateObject private var likeService = LikeService.shared
     @StateObject private var commentService = CommentService.shared
     @StateObject private var followManager = FollowManager.shared
+    @StateObject private var reportService = ReportService.shared
+    @StateObject private var blockService = BlockService.shared
+    @StateObject private var termsService = TermsService.shared
 
     init() {
         // ConsoleLoggerを初期化（本番は静かに）
@@ -156,6 +159,9 @@ struct DoCoApp: App {
                 .environmentObject(likeService)
                 .environmentObject(commentService)
                 .environmentObject(followManager)
+                .environmentObject(reportService)
+                .environmentObject(blockService)
+                .environmentObject(termsService)
                 .onOpenURL { url in
                     SecureLogger.shared.info("Received Deep Link URL: \(url.absoluteString)")
                     Task {

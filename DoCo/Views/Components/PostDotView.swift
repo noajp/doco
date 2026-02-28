@@ -73,7 +73,7 @@ struct PostDotView: View {
                     isAnonymous: false
                 )
             ) {
-                print("Dot tapped")
+                // tapped
             }
 
             // Anonymous post dot
@@ -92,7 +92,7 @@ struct PostDotView: View {
                     isAnonymous: true
                 )
             ) {
-                print("Anonymous dot tapped")
+                // tapped
             }
         }
     }

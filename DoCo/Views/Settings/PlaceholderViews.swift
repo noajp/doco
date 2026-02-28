@@ -19,7 +19,7 @@ struct HelpCenterView: View {
                 .font(.system(size: 24, weight: .bold))
                 .foregroundColor(MinimalDesign.Colors.text)
 
-            Text("Coming Soon")
+            Text("Visit our Contact Support page for assistance.")
                 .font(.system(size: 15))
                 .foregroundColor(MinimalDesign.Colors.textSecondary)
 
@@ -46,7 +46,7 @@ struct ReportProblemView: View {
                 .font(.system(size: 24, weight: .bold))
                 .foregroundColor(MinimalDesign.Colors.text)
 
-            Text("support@doco-app.com")
+            Text("docoappdirect@gmail.com")
                 .font(.system(size: 15))
                 .foregroundColor(MinimalDesign.Colors.textSecondary)
 

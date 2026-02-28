@@ -18,7 +18,7 @@ struct CommercialTransactionsView: View {
                 .font(.system(size: 24, weight: .bold))
                 .foregroundColor(MinimalDesign.Colors.text)
 
-            Text("Coming Soon")
+            Text("This app does not involve commercial transactions.")
                 .font(.system(size: 15))
                 .foregroundColor(MinimalDesign.Colors.textSecondary)
 

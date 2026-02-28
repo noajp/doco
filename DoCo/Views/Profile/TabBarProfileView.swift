@@ -25,6 +25,7 @@ struct TabBarProfileView: View {
     @EnvironmentObject var followManager: FollowManager
     @EnvironmentObject var likeService: LikeService
     // @EnvironmentObject var commentService: CommentService
+    @EnvironmentObject var blockService: BlockService
     @State private var selectedPost: Post?
     @State private var showingEditProfile = false
     @State private var showingSettings = false
@@ -32,6 +33,9 @@ struct TabBarProfileView: View {
     @State private var isFollowing = false
     @State private var isLoadingFollow = false
     @State private var isLoadingProfile = true
+    @State private var showingProfileOptions = false
+    @State private var showingBlockAlert = false
+    @State private var showingReport = false
 
     // Grid layout configuration
     private let columns = [
@@ -175,6 +179,45 @@ struct TabBarProfileView: View {
                         }
                     }
                 }
+            } else {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: {
+                        showingProfileOptions = true
+                    }) {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.white)
+                    }
+                }
+            }
+        }
+        .confirmationDialog("User Options", isPresented: $showingProfileOptions) {
+            Button("Block User", role: .destructive) {
+                showingBlockAlert = true
+            }
+            Button("Report User", role: .destructive) {
+                showingReport = true
+            }
+            Button("Cancel", role: .cancel) { }
+        }
+        .alert("Block User", isPresented: $showingBlockAlert) {
+            Button("Cancel", role: .cancel) { }
+            Button("Block", role: .destructive) {
+                guard let targetId = userId else { return }
+                Task {
+                    let success = await blockService.blockUser(userId: targetId)
+                    if success {
+                        // Navigate back after blocking
+                        selectedUserIdForProfile = nil
+                    }
+                }
+            }
+        } message: {
+            Text("Are you sure you want to block this user? You will no longer see their posts or comments, and they will not be able to see yours.")
+        }
+        .sheet(isPresented: $showingReport) {
+            if let targetId = userId {
+                ReportView(targetType: "user", targetId: targetId)
             }
         }
         .navigationDestination(isPresented: $showingEditProfile) {
@@ -469,6 +512,7 @@ struct PostDetailSheet: View {
     @State private var cachedImage: UIImage?
     @State private var showingOptions = false
     @State private var showingDeleteAlert = false
+    @State private var showingPostReport = false
 
     var body: some View {
         ZStack {
@@ -679,30 +723,29 @@ struct PostDetailSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                // Show delete button for own posts (check both authorId and non-anonymous)
-                if !post.isAnonymous,
-                   let currentUserId = authManager.currentUser?.id,
-                   post.authorId.lowercased() == currentUserId.lowercased() {
-                    Button(action: {
-                        showingOptions = true
-                    }) {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.white)
-                    }
+                Button(action: {
+                    showingOptions = true
+                }) {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
                 }
             }
         }
-        // .sheet(isPresented: $showingComments) {
-        //     CommentView(post: post)
-        //         .environmentObject(commentService)
-        //         .environmentObject(authManager)
-        //         .presentationDetents([.medium, .large])
-        //         .presentationDragIndicator(.visible)
-        // }
+        .sheet(isPresented: $showingPostReport) {
+            ReportView(targetType: "post", targetId: post.id.uuidString)
+        }
         .confirmationDialog("Post Options", isPresented: $showingOptions) {
-            Button("Delete Post", role: .destructive) {
-                showingDeleteAlert = true
+            if !post.isAnonymous,
+               let currentUserId = authManager.currentUser?.id,
+               post.authorId.lowercased() == currentUserId.lowercased() {
+                Button("Delete Post", role: .destructive) {
+                    showingDeleteAlert = true
+                }
+            } else {
+                Button("Report Post", role: .destructive) {
+                    showingPostReport = true
+                }
             }
             Button("Cancel", role: .cancel) { }
         }

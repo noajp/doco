@@ -7,6 +7,7 @@ struct MainTabView: View {
     @EnvironmentObject var authManager: AuthManager
     @EnvironmentObject var postManager: PostManager
     @EnvironmentObject var appSettings: AppSettings
+    @EnvironmentObject var blockService: BlockService
     @StateObject private var mapManager = MapManager()
     @StateObject private var locationManager = MapLocationService()
     @State private var showingProfileSetup = false
@@ -247,6 +248,11 @@ struct MainTabView: View {
             }
         }
         .onAppear {
+            // ブロックユーザー一覧を読み込み
+            Task {
+                await blockService.loadBlockedUsers()
+            }
+
             // 位置情報サービスを開始
             locationManager.startLocationServices()
 

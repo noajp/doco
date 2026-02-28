@@ -30,6 +30,11 @@ struct SettingsView: View {
                     NavigationLink(destination: PrivacySettingsView()) {
                         SettingsRow(icon: "lock.circle", title: "Privacy Settings")
                     }
+                    Divider().padding(.leading, 48)
+
+                    NavigationLink(destination: BlockedUsersView()) {
+                        SettingsRow(icon: "person.crop.circle.badge.xmark", title: "Blocked Users")
+                    }
                 }
 
                 // Legal Section
@@ -42,6 +47,16 @@ struct SettingsView: View {
 
                     NavigationLink(destination: PrivacyPolicyView()) {
                         SettingsRow(icon: "hand.raised.circle", title: "Privacy Policy")
+                    }
+                    Divider().padding(.leading, 48)
+
+                    NavigationLink(destination: CommunityGuidelinesView()) {
+                        SettingsRow(icon: "person.3", title: "Community Guidelines")
+                    }
+                    Divider().padding(.leading, 48)
+
+                    NavigationLink(destination: ContentModerationPolicyView()) {
+                        SettingsRow(icon: "shield.checkered", title: "Content Moderation Policy")
                     }
                 }
 

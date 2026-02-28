@@ -13,6 +13,9 @@ struct CommentView: View {
     @EnvironmentObject var authManager: AuthManager
     @State private var newCommentText = ""
     @State private var isSubmitting = false
+    @State private var reportTargetCommentId: UUID?
+    @State private var showingReport = false
+    @State private var showingError = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -61,6 +64,16 @@ struct CommentView: View {
             commentInputView
         }
         .background(Color(.systemBackground))
+        .sheet(isPresented: $showingReport) {
+            if let commentId = reportTargetCommentId {
+                ReportView(targetType: "comment", targetId: commentId.uuidString)
+            }
+        }
+        .alert("Error", isPresented: $showingError) {
+            Button("OK") { }
+        } message: {
+            Text("Failed to post comment. Please try again.")
+        }
     }
 
     private var postSummaryView: some View {
@@ -122,6 +135,16 @@ struct CommentView: View {
                 } else {
                     ForEach(comments) { comment in
                         commentRow(comment: comment)
+                            .contextMenu {
+                                if comment.authorId != authManager.currentUser?.id {
+                                    Button(role: .destructive) {
+                                        reportTargetCommentId = comment.id
+                                        showingReport = true
+                                    } label: {
+                                        Label("Report Comment", systemImage: "flag")
+                                    }
+                                }
+                            }
                     }
                 }
             }
@@ -218,7 +241,7 @@ struct CommentView: View {
             } catch {
                 await MainActor.run {
                     isSubmitting = false
-                    // TODO: Show error alert
+                    showingError = true
                 }
             }
         }

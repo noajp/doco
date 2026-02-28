@@ -111,15 +111,9 @@ struct LiquidGlassBottomTabBar: View {
         .ignoresSafeArea()
 
         LiquidGlassBottomTabBar(
-            onProfileTapped: {
-                print("Profile tapped")
-            },
-            onPostTapped: {
-                print("Post tapped")
-            },
-            onLocationTapped: {
-                print("Location tapped")
-            }
+            onProfileTapped: { },
+            onPostTapped: { },
+            onLocationTapped: { }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: .center, vertical: .bottom))
         .padding(.bottom, 40)
