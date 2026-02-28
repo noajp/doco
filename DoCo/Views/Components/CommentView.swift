@@ -15,6 +15,7 @@ struct CommentView: View {
     @State private var isSubmitting = false
     @State private var reportTargetCommentId: UUID?
     @State private var showingReport = false
+    @State private var showingError = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -67,6 +68,11 @@ struct CommentView: View {
             if let commentId = reportTargetCommentId {
                 ReportView(targetType: "comment", targetId: commentId.uuidString)
             }
+        }
+        .alert("Error", isPresented: $showingError) {
+            Button("OK") { }
+        } message: {
+            Text("Failed to post comment. Please try again.")
         }
     }
 
@@ -235,7 +241,7 @@ struct CommentView: View {
             } catch {
                 await MainActor.run {
                     isSubmitting = false
-                    // TODO: Show error alert
+                    showingError = true
                 }
             }
         }

@@ -113,7 +113,7 @@ struct PostThumbnailView: View {
                     isAnonymous: false
                 )
             ) {
-                print("Thumbnail tapped")
+                // tapped
             }
 
             // Photo + text post thumbnail
@@ -133,7 +133,7 @@ struct PostThumbnailView: View {
                     isAnonymous: false
                 )
             ) {
-                print("Photo+text thumbnail tapped")
+                // tapped
             }
         }
     }

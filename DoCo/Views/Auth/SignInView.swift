@@ -12,9 +12,6 @@ struct SignInView: View {
     @State private var showError = false
     @State private var errorMessage = ""
     @State private var showSignUp = false
-    @State private var testEmail = ""
-    @State private var testPassword = ""
-    @State private var isTestLoggingIn = false
 
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var authManager: AuthManager
@@ -29,42 +26,7 @@ struct SignInView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // テスト用ログイン (Apple Review Team用)
-                VStack(spacing: 8) {
-                    TextField("Email", text: $testEmail)
-                        .textFieldStyle(.roundedBorder)
-                        .autocapitalization(.none)
-                        .keyboardType(.emailAddress)
-                    SecureField("Password", text: $testPassword)
-                        .textFieldStyle(.roundedBorder)
-                    Button(action: {
-                        Task {
-                            isTestLoggingIn = true
-                            defer { isTestLoggingIn = false }
-                            do {
-                                try await authManager.signIn(email: testEmail, password: testPassword)
-                            } catch {
-                                errorMessage = error.localizedDescription
-                                showError = true
-                            }
-                        }
-                    }) {
-                        if isTestLoggingIn {
-                            ProgressView()
-                        } else {
-                            Text("Test Login")
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(testEmail.isEmpty || testPassword.isEmpty || isTestLoggingIn)
-                }
-                .padding()
-                .background(Color.gray.opacity(0.2))
-                .cornerRadius(8)
-                .padding(.horizontal, 32)
-                .padding(.top, 60)
-
-                Spacer(minLength: 40)
+                Spacer(minLength: 80)
 
                 // ロゴエリア
                 VStack(spacing: 12) {
