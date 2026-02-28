@@ -16,6 +16,7 @@ struct PostDetailView: View {
     @State private var showingDeleteAlert = false
     @State private var showingOptions = false
     @State private var showingComments = false
+    @State private var showingReport = false
     @State private var cachedImage: UIImage?
 
     var body: some View {
@@ -125,10 +126,17 @@ struct PostDetailView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showingReport) {
+            ReportView(targetType: "post", targetId: post.id.uuidString)
+        }
         .confirmationDialog("Post Options", isPresented: $showingOptions) {
             if post.authorId == authManager.currentUser?.id {
                 Button("Delete Post", role: .destructive) {
                     showingDeleteAlert = true
+                }
+            } else {
+                Button("Report Post", role: .destructive) {
+                    showingReport = true
                 }
             }
             Button("Cancel", role: .cancel) { }
