@@ -8,6 +8,7 @@ struct MainTabView: View {
     @EnvironmentObject var postManager: PostManager
     @EnvironmentObject var appSettings: AppSettings
     @EnvironmentObject var blockService: BlockService
+    @EnvironmentObject var notificationService: NotificationService
     @StateObject private var mapManager = MapManager()
     @StateObject private var locationManager = MapLocationService()
     @State private var showingProfileSetup = false
@@ -251,6 +252,11 @@ struct MainTabView: View {
             // ブロックユーザー一覧を読み込み
             Task {
                 await blockService.loadBlockedUsers()
+            }
+
+            // 未読通知数を読み込み
+            Task {
+                await notificationService.loadUnreadCount()
             }
 
             // 位置情報サービスを開始

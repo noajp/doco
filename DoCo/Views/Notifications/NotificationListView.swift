@@ -9,6 +9,7 @@ import Combine
 
 struct NotificationListView: View {
     @StateObject private var viewModel = NotificationViewModel()
+    @EnvironmentObject var notificationService: NotificationService
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -70,10 +71,17 @@ struct NotificationListView: View {
         .onAppear {
             Task {
                 await viewModel.loadNotifications()
+                await notificationService.markAllAsRead()
+                await viewModel.loadNotifications()
             }
         }
         .refreshable {
             await viewModel.loadNotifications()
+        }
+        .onDisappear {
+            Task {
+                await notificationService.loadUnreadCount()
+            }
         }
     }
 }

@@ -26,6 +26,7 @@ struct TabBarProfileView: View {
     @EnvironmentObject var likeService: LikeService
     // @EnvironmentObject var commentService: CommentService
     @EnvironmentObject var blockService: BlockService
+    @EnvironmentObject var notificationService: NotificationService
     @State private var selectedPost: Post?
     @State private var showingEditProfile = false
     @State private var showingSettings = false
@@ -169,6 +170,14 @@ struct TabBarProfileView: View {
                             Image(systemName: "bell")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundColor(.white)
+                                .overlay(alignment: .topTrailing) {
+                                    if notificationService.unreadCount > 0 {
+                                        Circle()
+                                            .fill(.red)
+                                            .frame(width: 8, height: 8)
+                                            .offset(x: 3, y: -3)
+                                    }
+                                }
                         }
 
                         // Settings Menu

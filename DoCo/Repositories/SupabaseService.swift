@@ -475,6 +475,28 @@ class SupabaseService: ObservableObject {
         }
     }
 
+    /// Mark all notifications as read for current user
+    func markAllNotificationsAsRead() async -> Bool {
+        do {
+            let session = try await supabaseClient.auth.session
+            let currentUserId = session.user.id
+
+            _ = try await supabaseClient
+                .from("notifications")
+                .update(["is_read": true])
+                .eq("recipient_id", value: currentUserId.uuidString)
+                .eq("is_read", value: false)
+                .execute()
+
+            secureLogger.info("Marked all notifications as read")
+            return true
+
+        } catch {
+            secureLogger.error("Failed to mark all notifications as read: \(error.localizedDescription)")
+            return false
+        }
+    }
+
     /// Get unread notification count
     func getUnreadNotificationCount() async -> Int {
         do {
