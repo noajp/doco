@@ -434,7 +434,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "DoCo uses the camera to take photos for your posts";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "DoCo uses your location to display your position on the map and find nearby posts";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "DoCo uses your location to display your position on the map and find nearby posts";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "DoCoは投稿用の写真を選択するためにフォトライブラリへのアクセスが必要です";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "DoCo needs access to your photo library to select photos for your posts";
 				INFOPLIST_KEY_SUPABASE_ANON_KEY = "$(SUPABASE_ANON_KEY)";
 				INFOPLIST_KEY_SUPABASE_URL = "$(SUPABASE_URL)";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -478,7 +478,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "DoCo uses the camera to take photos for your posts";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "DoCo uses your location to display your position on the map and find nearby posts";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "DoCo uses your location to display your position on the map and find nearby posts";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "DoCoは投稿用の写真を選択するためにフォトライブラリへのアクセスが必要です";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "DoCo needs access to your photo library to select photos for your posts";
 				INFOPLIST_KEY_SUPABASE_ANON_KEY = "$(SUPABASE_ANON_KEY)";
 				INFOPLIST_KEY_SUPABASE_URL = "$(SUPABASE_URL)";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

@@ -51,7 +51,7 @@ struct SettingsView: View {
                     Divider().padding(.leading, 48)
 
                     NavigationLink(destination: CommunityGuidelinesView()) {
-                        SettingsRow(icon: "person.3", title: "Community Guidelines")
+                        SettingsRow(icon: "person.2", title: "Community Guidelines")
                     }
                     Divider().padding(.leading, 48)
 

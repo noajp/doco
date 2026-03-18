@@ -31,6 +31,7 @@ struct PostPin: View {
     @State private var showingImageViewer = false
     // @State private var showingComments = false
     @State private var showingDeleteAlert = false
+    @State private var showingReport = false
     private var borderWidth: CGFloat { 1.2 }
 
     //###########################################################################
@@ -313,18 +314,28 @@ struct PostPin: View {
 
                     Spacer()
 
-                    // Delete button - inline with avatar
-                    let isOwner = post.authorId == authManager.currentUser?.id
-                    if isOwner {
-                        Button(action: {
-                            showingDeleteAlert = true
-                        }) {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.white)
+                    // Menu button - delete for own posts, report for others
+                    let isOwner = post.authorId.lowercased() == authManager.currentUser?.id.lowercased()
+                    Menu {
+                        if isOwner {
+                            Button(role: .destructive) {
+                                showingDeleteAlert = true
+                            } label: {
+                                Label("Delete Post", systemImage: "trash")
+                            }
+                        } else {
+                            Button(role: .destructive) {
+                                showingReport = true
+                            } label: {
+                                Label("Report Post", systemImage: "flag")
+                            }
                         }
-                        .buttonStyle(PlainButtonStyle())
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white)
                     }
+                    .buttonStyle(PlainButtonStyle())
                 }
                 .padding(.horizontal, 8)
                 .padding(.top, hasImage ? 2 : 4)
@@ -353,6 +364,22 @@ struct PostPin: View {
             .glassEffect(.clear, in: PostCardBubbleShape(cornerRadius: cardCornerRadius, tailWidth: 25, tailHeight: 12))
         }  // Close ZStack
         }  // Close GlassEffectContainer
+        .contextMenu {
+            let isOwner = post.authorId.lowercased() == authManager.currentUser?.id.lowercased()
+            if isOwner {
+                Button(role: .destructive) {
+                    showingDeleteAlert = true
+                } label: {
+                    Label("Delete Post", systemImage: "trash")
+                }
+            } else {
+                Button(role: .destructive) {
+                    showingReport = true
+                } label: {
+                    Label("Report Post", systemImage: "flag")
+                }
+            }
+        }
         .onAppear {
             // commentService.loadComments(for: post.id)
             Task {
@@ -388,6 +415,9 @@ struct PostPin: View {
             }
         } message: {
             Text("Are you sure you want to delete this post? This action cannot be undone.")
+        }
+        .sheet(isPresented: $showingReport) {
+            ReportView(targetType: "post", targetId: post.id.uuidString)
         }
         // Close the view modifiers chain
     } // End of body

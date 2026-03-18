@@ -27,6 +27,7 @@ struct ScalablePostPin: View {
     @State private var showingImageViewer = false
     @State private var showingComments = false
     @State private var showingDeleteAlert = false
+    @State private var showingReport = false
     private var borderWidth: CGFloat { 1.2 }
     private let logger = SecureLogger.shared
 
@@ -167,6 +168,22 @@ struct ScalablePostPin: View {
         } else {
             cardView
                 .padding(.bottom, 32 * fontScale)
+                .contextMenu {
+                    let isOwner = post.authorId.lowercased() == authManager.currentUser?.id.lowercased()
+                    if isOwner {
+                        Button(role: .destructive) {
+                            showingDeleteAlert = true
+                        } label: {
+                            Label("Delete Post", systemImage: "trash")
+                        }
+                    } else {
+                        Button(role: .destructive) {
+                            showingReport = true
+                        } label: {
+                            Label("Report Post", systemImage: "flag")
+                        }
+                    }
+                }
                 .onAppear {
                     commentService.loadComments(for: post.id)
                     likeService.initializePost(post)
@@ -180,6 +197,9 @@ struct ScalablePostPin: View {
                         await PostManager.shared.deletePost(post.id)
                     }
                 )
+                .sheet(isPresented: $showingReport) {
+                    ReportView(targetType: "post", targetId: post.id.uuidString)
+                }
         }
     }
 
@@ -325,22 +345,29 @@ struct ScalablePostPin: View {
         }  // Close VStack
         .frame(width: cardWidth, height: dynamicHeight + 10 * fontScale) // Added tail height
 
-        // Delete button overlay - always show for own posts
-        if post.authorId == authManager.currentUser?.id {
-            Menu {
+        // Menu button overlay - delete for own posts, report for others
+        let isOwner = post.authorId.lowercased() == authManager.currentUser?.id.lowercased()
+        Menu {
+            if isOwner {
                 Button(role: .destructive) {
                     showingDeleteAlert = true
                 } label: {
                     Label("Delete Post", systemImage: "trash")
                 }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 12 * fontScale, weight: .bold))
-                    .foregroundColor(.white)
+            } else {
+                Button(role: .destructive) {
+                    showingReport = true
+                } label: {
+                    Label("Report Post", systemImage: "flag")
+                }
             }
-            .buttonStyle(PlainButtonStyle())
-            .padding(8 * fontScale)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 12 * fontScale, weight: .bold))
+                .foregroundColor(.white)
         }
+        .buttonStyle(PlainButtonStyle())
+        .padding(8 * fontScale)
         }  // Close ZStack (alignment: .topTrailing)
         // Apply transparent Liquid Glass effect with speech bubble
         .glassEffect(.clear, in: PostCardBubbleShape(cornerRadius: dynamicCornerRadius, tailWidth: 20 * fontScale, tailHeight: 10 * fontScale))

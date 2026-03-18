@@ -60,7 +60,7 @@ class MapManager: ObservableObject {
 
     // Display mode thresholds (mapSpan latitudeDelta)
     private let fullSizeThreshold = 0.05       // ~5km - Full size PostPin (text only)
-    private let fullSizePhotoThreshold = 0.1   // ~10km - Full size PostPin (with photo)
+    private let fullSizePhotoThreshold = 0.005  // ~500m - Full size PostPin (with photo)
     private let thumbnailThreshold = 0.5       // ~50km - Photo thumbnails, text dots
     private let dotThreshold = 1.0             // ~100km - All posts as dots
     private let clusterThreshold = 5.0         // ~500km+ - Clustering
@@ -90,7 +90,7 @@ class MapManager: ObservableObject {
         let span = region.span.latitudeDelta
         let hasImage = hasImageContent(post)
 
-        // Photo posts: full size up to 10km
+        // Photo posts: full size up to 500m
         // Text-only posts: full size up to 5km
         let threshold = hasImage ? fullSizePhotoThreshold : fullSizeThreshold
 

@@ -130,7 +130,7 @@ struct PostDetailView: View {
             ReportView(targetType: "post", targetId: post.id.uuidString)
         }
         .confirmationDialog("Post Options", isPresented: $showingOptions) {
-            if post.authorId == authManager.currentUser?.id {
+            if post.authorId.lowercased() == authManager.currentUser?.id.lowercased() {
                 Button("Delete Post", role: .destructive) {
                     showingDeleteAlert = true
                 }

@@ -7,6 +7,7 @@
 import SwiftUI
 import Charts
 
+#if DEBUG
 struct DebugConsoleView: View {
     @StateObject private var logger = AdvancedLogger.shared
     @State private var selectedCategory: AdvancedLogger.LogCategory = .general
@@ -470,6 +471,7 @@ private func readMachTaskInfo() -> mach_task_basic_info {
 
     return info
 }
+#endif // DEBUG - DebugConsoleView and supporting types
 
 // MARK: - Debug Console Integration
 

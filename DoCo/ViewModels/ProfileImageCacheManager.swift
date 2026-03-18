@@ -31,11 +31,8 @@ final class ProfileImageCacheManager: ObservableObject {
     func preloadCurrentUserProfileImage() async {
         guard let userId = AuthManager.shared.currentUser?.id else { return }
 
-        // Skip preloading for dev/test users (not valid UUIDs)
-        if userId.hasPrefix("dev-user-") || userId.hasPrefix("test-user-") {
-            // Dev/test user - skip preload
-            return
-        }
+        // Skip preloading if userId is not a valid UUID
+        guard UUID(uuidString: userId) != nil else { return }
 
         do {
             // Fetch user profile to get avatar URL
