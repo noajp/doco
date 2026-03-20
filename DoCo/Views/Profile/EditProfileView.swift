@@ -70,7 +70,7 @@ struct EditProfileView: View {
                         PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
                             Text("Change Photo")
                                 .font(MinimalDesign.Typography.body)
-                                .foregroundColor(MinimalDesign.Colors.accent)
+                                .foregroundColor(.white)
                         }
                         .buttonStyle(PlainButtonStyle())
                     }
@@ -166,7 +166,7 @@ struct EditProfileView: View {
                             await saveProfile()
                         }
                     }
-                    .foregroundColor(MinimalDesign.Colors.accent)
+                    .foregroundColor(.white)
                     .disabled(isLoading || displayName.isEmpty)
                 }
             }

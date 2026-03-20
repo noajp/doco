@@ -21,6 +21,7 @@ struct MapContentView: View {
     @Binding var shouldMoveToCurrentLocation: Bool
     @Binding var tappedLocation: CLLocationCoordinate2D?
     @Binding var vTipPoint: CGPoint
+    var hideAnnotations: Bool = false
 
     @State private var mapCameraPosition: MapCameraPosition = .camera(
         MapCamera(
@@ -33,6 +34,8 @@ struct MapContentView: View {
 
     @State private var selectedPOI: MKMapItem?
     @State private var showPOISheet = false
+    @State private var mapSelection: MapSelection<MKMapItem>? = nil
+    @State private var pendingFeature: MapFeature?
 
     // Debouncing for data fetching
     @State private var fetchDebounceTask: Task<Void, Never>?
@@ -47,7 +50,7 @@ struct MapContentView: View {
     //###########################################################################
 
     private var mapView: some View {
-        Map(position: $mapCameraPosition, interactionModes: .all, selection: $selectedPOI) {
+        Map(position: $mapCameraPosition, interactionModes: .all, selection: $mapSelection) {
             // User location marker (iOS位置情報許可に基づいて表示/非表示)
             if appSettings.isLocationAuthorized, let userLocation = locationManager.location {
                 Annotation("", coordinate: userLocation.coordinate) {
@@ -65,32 +68,39 @@ struct MapContentView: View {
                 }
             }
 
-            // Post annotations with zoom-level based display mode
-            ForEach(mapManager.visiblePosts, id: \.id) { post in
-                let adjustedLocation = mapManager.getAdjustedPosition(for: post.id, originalLocation: post.location)
-                let opacity = mapManager.getPostOpacity(for: post.id)
-                let displayMode = mapManager.displayMode(for: post)
-                if opacity > 0.0 {
-                    Annotation("", coordinate: adjustedLocation) {
-                        postAnnotationView(for: post, displayMode: displayMode)
-                            .id("\(post.id)-\(displayMode)")
-                            .opacity(opacity)
+            if !hideAnnotations {
+                // Post annotations with zoom-level based display mode
+                ForEach(mapManager.visiblePosts, id: \.id) { post in
+                    let adjustedLocation = mapManager.getAdjustedPosition(for: post.id, originalLocation: post.location)
+                    let opacity = mapManager.getPostOpacity(for: post.id)
+                    let displayMode = mapManager.displayMode(for: post)
+                    if opacity > 0.0 {
+                        Annotation("", coordinate: adjustedLocation) {
+                            postAnnotationView(for: post, displayMode: displayMode)
+                                .id("\(post.id)-\(displayMode)")
+                                .opacity(opacity)
+                        }
+                        .annotationTitles(.hidden)
+                    }
+                }
+
+                // Cluster annotations for far distance view
+                ForEach(mapManager.postClusters) { cluster in
+                    Annotation("", coordinate: cluster.location) {
+                        ClusterPin(postCount: cluster.postCount) {
+                            mapManager.focusOnLocation(cluster.location, zoomLevel: 0.01)
+                        }
                     }
                     .annotationTitles(.hidden)
                 }
             }
-
-            // Cluster annotations for far distance view
-            ForEach(mapManager.postClusters) { cluster in
-                Annotation("", coordinate: cluster.location) {
-                    ClusterPin(postCount: cluster.postCount) {
-                        mapManager.focusOnLocation(cluster.location, zoomLevel: 0.01)
-                    }
-                }
-                .annotationTitles(.hidden)
-            }
         }
-        .mapStyle(.hybrid(elevation: .realistic, pointsOfInterest: .excludingAll))
+        .mapStyle(.hybrid(elevation: .realistic, pointsOfInterest: .all))
+        .mapFeatureSelectionAccessory(.callout())
+        .mapFeatureSelectionContent { feature in
+            let _ = DispatchQueue.main.async { self.pendingFeature = feature }
+            Marker("", coordinate: CLLocationCoordinate2D())
+        }
     }
 
     //###########################################################################
@@ -258,41 +268,24 @@ struct MapContentView: View {
                 }
             }
         }
-        .onChange(of: selectedPOI) { _, newPOI in
-            if newPOI != nil {
-                showPOISheet = true
+        .onChange(of: mapSelection) { _, newSelection in
+            if newSelection != nil, let feature = pendingFeature {
+                Task {
+                    let request = MKMapItemRequest(feature: feature)
+                    if let mapItem = try? await request.mapItem {
+                        selectedPOI = mapItem
+                        showPOISheet = true
+                    }
+                }
             }
         }
         .sheet(isPresented: $showPOISheet, onDismiss: {
             selectedPOI = nil
+            mapSelection = nil
+            pendingFeature = nil
         }) {
             if let mapItem = selectedPOI {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(mapItem.name ?? "Unknown Place")
-                        .font(.title2)
-                        .fontWeight(.bold)
-
-                    if let phoneNumber = mapItem.phoneNumber {
-                        HStack {
-                            Image(systemName: "phone.fill")
-                            Text(phoneNumber)
-                        }
-                        .font(.subheadline)
-                    }
-
-                    if let address = mapItem.name {
-                        HStack(alignment: .top) {
-                            Image(systemName: "mappin.and.ellipse")
-                            Text(address)
-                        }
-                        .font(.subheadline)
-                    }
-
-                    Spacer()
-                }
-                .padding()
-                .presentationDetents([.height(200), .medium])
-                .presentationDragIndicator(.visible)
+                POIDetailSheet(mapItem: mapItem)
             }
         }
     }
@@ -331,6 +324,92 @@ struct MapContentView: View {
         )
 
         return correctedCoordinate
+    }
+}
+
+// MARK: - POI Detail Sheet
+struct POIDetailSheet: View {
+    let mapItem: MKMapItem
+
+    private var address: String? {
+        let placemark = mapItem.placemark
+        let components = [
+            placemark.thoroughfare,
+            placemark.subThoroughfare,
+            placemark.locality,
+            placemark.administrativeArea
+        ].compactMap { $0 }
+        return components.isEmpty ? nil : components.joined(separator: ", ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Name
+            Text(mapItem.name ?? "Unknown Place")
+                .font(.title2)
+                .fontWeight(.bold)
+                .foregroundColor(.white)
+
+            // Address
+            if let address {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .foregroundColor(.white.opacity(0.6))
+                        .frame(width: 20)
+                    Text(address)
+                        .foregroundColor(.white.opacity(0.8))
+                }
+                .font(.subheadline)
+            }
+
+            // Phone
+            if let phone = mapItem.phoneNumber {
+                HStack(spacing: 10) {
+                    Image(systemName: "phone.fill")
+                        .foregroundColor(.white.opacity(0.6))
+                        .frame(width: 20)
+                    Text(phone)
+                        .foregroundColor(.white.opacity(0.8))
+                }
+                .font(.subheadline)
+            }
+
+            // URL
+            if let url = mapItem.url {
+                HStack(spacing: 10) {
+                    Image(systemName: "globe")
+                        .foregroundColor(.white.opacity(0.6))
+                        .frame(width: 20)
+                    Link(url.host ?? url.absoluteString, destination: url)
+                        .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                }
+                .font(.subheadline)
+            }
+
+            // Open in Apple Maps
+            Button(action: {
+                mapItem.openInMaps()
+            }) {
+                HStack {
+                    Image(systemName: "map.fill")
+                    Text("Open in Maps")
+                }
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color(red: 0.0, green: 0.55, blue: 0.75))
+                .cornerRadius(10)
+            }
+            .padding(.top, 4)
+
+            Spacer()
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(red: 0x12 / 255.0, green: 0x12 / 255.0, blue: 0x12 / 255.0))
+        .presentationDetents([.height(280), .medium])
+        .presentationDragIndicator(.visible)
     }
 }
 

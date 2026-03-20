@@ -24,156 +24,24 @@ struct MainTabView: View {
     @State private var showingSearch = false
     @State private var selectedUserIdForProfile: String?
     @State private var showingUserProfile = false
-
+    @State private var selectedTab: TabType = .post
+    @State private var searchDetent: PresentationDetent = .height(120)
+    @State private var isResettingTab = false
 
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
-    
+
+    // MARK: - Body
+
     var body: some View {
-        GeometryReader { proxy in
-            let safeInsets = proxy.safeAreaInsets
-
-            ZStack {
-                // プロフィール設定中またはプロフィール設定待ちの場合はスプラッシュ画面を表示
-                if showingProfileSetup || authManager.pendingProfileSetupSession != nil {
-                    // Splash/Loading screen during profile setup
-                    ZStack {
-                        MinimalDesign.Colors.background
-                            .ignoresSafeArea()
-
-                        VStack(spacing: 20) {
-                            Text("DoCo")
-                                .font(.system(size: 48, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
-                                .tracking(2)
-
-                            ProgressView()
-                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                .scaleEffect(1.2)
-                        }
-                    }
-                } else {
-                    // Full screen map
-                    MapContentView(
-                        mapManager: mapManager,
-                        locationManager: locationManager,
-                        postManager: postManager,
-                        authManager: authManager,
-                        showingCreatePost: $showingCreatePost,
-                        shouldMoveToCurrentLocation: $shouldMoveToCurrentLocation,
-                        tappedLocation: $tappedLocation,
-                        vTipPoint: .constant(CGPoint.zero) // TEMPORARILY DISABLED
-                    )
-                        .environmentObject(appSettings)
-                        .ignoresSafeArea(.all)
-                }
-
-                // Bottom UI: Tab bar only (プロフィール設定中は非表示)
-                if !showingProfileSetup && authManager.pendingProfileSetupSession == nil {
-                    // Tab bar (right bottom)
-                    LiquidGlassBottomTabBar(
-                        onProfileTapped: {
-                            SecureLogger.shared.info("Profile button tapped in tab bar")
-                            // 投稿作成カードが開いている場合は閉じる
-                            if showingCreatePost {
-                                showingCreatePost = false
-                            }
-                            // 認証されている場合のみプロフィール画面を表示
-                            if authManager.isAuthenticated {
-                                showingProfile = true
-                            } else {
-                                showingAuth = true
-                            }
-                        },
-                        onPostTapped: {
-                            SecureLogger.shared.info("Post button tapped in tab bar")
-                            if authManager.isAuthenticated {
-                                // 投稿作成カードをトグル（開いている場合は閉じる）
-                                if showingCreatePost {
-                                    showingCreatePost = false
-                                } else {
-                                    tappedLocation = mapManager.region.center
-                                    showingCreatePost = true
-                                }
-                            } else {
-                                showingAuth = true
-                            }
-                        },
-                        onLocationTapped: {
-                            SecureLogger.shared.info("Location button tapped in tab bar")
-
-                            // 投稿作成カードが開いている場合は閉じる
-                            if showingCreatePost {
-                                showingCreatePost = false
-                            }
-
-                            // Request location permission if needed
-                            locationManager.startLocationServices()
-
-                            // Move to current location if available
-                            if let currentLocation = locationManager.location?.coordinate {
-                                mapManager.focusOnLocation(currentLocation, zoomLevel: 0.0008)
-                            }
-                        }
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: .trailing, vertical: .bottom))
-                    .padding(.horizontal, max(safeInsets.leading, max(safeInsets.trailing, 0)) + 20)
-                    .padding(.bottom, 0)
-                }
-            }
-            .ignoresSafeArea(.keyboard)
-
-            // Profile overlay with slide-in transition from right
-            if showingProfile {
-                Color.black.opacity(0.3)
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            showingProfile = false
-                        }
-                    }
-
-                NavigationStack {
-                    TabBarProfileView(selectedUserIdForProfile: $selectedUserIdForProfile)
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .navigationBarLeading) {
-                                Button(action: {
-                                    withAnimation(.easeInOut(duration: 0.3)) {
-                                        showingProfile = false
-                                    }
-                                }) {
-                                    Image(systemName: "chevron.left")
-                                        .font(.system(size: 16, weight: .medium))
-                                        .foregroundColor(MinimalDesign.Colors.primary)
-                                }
-                            }
-                        }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.move(edge: .trailing))
-                .zIndex(100)
-            }
-
-            // Create Post overlay
-            if showingCreatePost {
-                CreatePostView(
-                    isPresented: $showingCreatePost,
-                    mapManager: mapManager,
-                    initialLocation: tappedLocation
-                )
-                .transition(.opacity)
-                .animation(.easeInOut(duration: 0.3), value: showingCreatePost)
-            }
-
-            // Search overlay
-            if showingSearch {
-                SearchPopupView(
-                    isPresented: $showingSearch,
-                    selectedUserIdForProfile: $selectedUserIdForProfile
-                )
-                    .transition(.move(edge: .bottom))
-                    .zIndex(101)
+        Group {
+            // プロフィール設定中またはプロフィール設定待ちの場合はスプラッシュ画面を表示
+            if showingProfileSetup || authManager.pendingProfileSetupSession != nil {
+                splashView
+            } else if #available(iOS 26.0, *) {
+                ios26Content
+            } else {
+                legacyContent
             }
         }
         .fullScreenCover(isPresented: $showingUserProfile) {
@@ -186,7 +54,23 @@ struct MainTabView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: showingProfile)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: showingSearch)
+        .sheet(isPresented: $showingSearch) {
+            SearchPopupView(
+                isPresented: $showingSearch,
+                selectedUserIdForProfile: $selectedUserIdForProfile
+            )
+            .presentationDetents([.height(120), .medium, .large], selection: $searchDetent)
+            .presentationDragIndicator(.visible)
+            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            .presentationBackground(.ultraThinMaterial)
+            .presentationCornerRadius(20)
+            .colorScheme(.dark)
+        }
+        .onChange(of: showingSearch) { _, isShowing in
+            if !isShowing && selectedTab == .search {
+                selectedTab = .post
+            }
+        }
         .fullScreenCover(isPresented: $showingAuth) {
             SignInView()
         }
@@ -199,10 +83,8 @@ struct MainTabView: View {
             }
         }
         .onChange(of: authManager.pendingProfileSetupSession) { _, session in
-            // 新規ユーザーのプロフィール設定が必要な場合
             if session != nil {
                 SecureLogger.shared.info("MainTabView: Pending profile setup session detected, showing profile setup")
-                // SignInViewが閉じた後にプロフィール設定画面を表示
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     showingProfileSetup = true
                 }
@@ -212,12 +94,10 @@ struct MainTabView: View {
             SecureLogger.shared.info("selectedUserIdForProfile changed to: \(newValue ?? "nil")")
             if newValue != nil {
                 SecureLogger.shared.info("Opening user profile for: \(newValue!)")
-                // Dismiss profile overlay if it's showing
                 if showingProfile {
                     SecureLogger.shared.info("Dismissing profile overlay before showing user profile")
                     showingProfile = false
                 }
-                // Dismiss search overlay if it's showing
                 if showingSearch {
                     SecureLogger.shared.info("Dismissing search overlay before showing user profile")
                     showingSearch = false
@@ -226,7 +106,6 @@ struct MainTabView: View {
             }
         }
         .onChange(of: showingUserProfile) { _, isShowing in
-            // Reset selectedUserIdForProfile when user profile is dismissed
             if !isShowing {
                 SecureLogger.shared.info("UserProfile dismissed, resetting selectedUserIdForProfile")
                 selectedUserIdForProfile = nil
@@ -234,48 +113,29 @@ struct MainTabView: View {
         }
         .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
             if !isAuthenticated {
-                // Dismiss any existing sheets before presenting auth to avoid
-                // "Currently, only presenting a single sheet is supported" warnings
                 self.showingCreatePost = false
                 self.showingProfile = false
-                // Present auth slightly delayed to let dismissals complete
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 200_000_000)
                     showingAuth = true
                 }
             } else {
-                // Ensure auth sheet is closed once signed in
                 self.showingAuth = false
             }
         }
         .onAppear {
-            // ブロックユーザー一覧を読み込み
-            Task {
-                await blockService.loadBlockedUsers()
-            }
-
-            // 未読通知数を読み込み
-            Task {
-                await notificationService.loadUnreadCount()
-            }
-
-            // 位置情報サービスを開始
+            Task { await blockService.loadBlockedUsers() }
+            Task { await notificationService.loadUnreadCount() }
             locationManager.startLocationServices()
 
             #if DEBUG
-            // 開発環境でのログインスキップ（デバッグビルドのみ）
             authManager.enableDevelopmentAuth()
-            // 開発環境では認証画面を表示しない
             #else
-            // アプリ起動時に認証状態をチェック - 次のレンダリングサイクルで実行
             Task { @MainActor in
                 if !authManager.isAuthenticated {
                     showingAuth = true
                 } else {
-                    // 認証済みの場合は投稿を読み込み
                     await mapManager.fetchInitialPostsIfNeeded()
-
-                    // ホームカントリーのランドマークを初期位置に設定
                     if let homeCountryCode = authManager.currentUser?.homeCountry,
                        let country = CountryData.country(for: homeCountryCode) {
                         SecureLogger.shared.info("Initial location set to home country landmark: \(country.landmarkName)")
@@ -286,7 +146,6 @@ struct MainTabView: View {
             }
             #endif
 
-            // 開発環境でも投稿を読み込み
             #if DEBUG
             Task { @MainActor in
                 await mapManager.fetchInitialPostsIfNeeded()
@@ -294,7 +153,6 @@ struct MainTabView: View {
             #endif
         }
         .onChange(of: locationManager.location) { _, newLocation in
-            // 現在位置が取得できたら初回のみ地図の中心を設定
             if !hasSetInitialLocation, let location = newLocation?.coordinate {
                 mapManager.setInitialRegionToCurrentLocation(location)
                 hasSetInitialLocation = true
@@ -305,8 +163,6 @@ struct MainTabView: View {
             if authed {
                 Task { @MainActor in
                     await mapManager.fetchInitialPostsIfNeeded()
-
-                    // ホームカントリーのランドマークへ移動
                     if let homeCountryCode = authManager.currentUser?.homeCountry,
                        let country = CountryData.country(for: homeCountryCode) {
                         SecureLogger.shared.info("Moving to home country landmark: \(country.landmarkName) in \(country.name)")
@@ -317,25 +173,224 @@ struct MainTabView: View {
             }
         }
         .onDisappear {
-            // NotificationCenter observersをクリーンアップ
             for observer in notificationObservers {
                 NotificationCenter.default.removeObserver(observer)
             }
             notificationObservers.removeAll()
         }
+    }
+
+    // MARK: - Splash View
+
+    private var splashView: some View {
+        ZStack {
+            MinimalDesign.Colors.background
+                .ignoresSafeArea()
+
+            VStack(spacing: 20) {
+                Text("DoCo")
+                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .tracking(2)
+
+                ProgressView()
+                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                    .scaleEffect(1.2)
+            }
         }
     }
+
+    // MARK: - Map View
+
+    private var mapView: some View {
+        MapContentView(
+            mapManager: mapManager,
+            locationManager: locationManager,
+            postManager: postManager,
+            authManager: authManager,
+            showingCreatePost: $showingCreatePost,
+            shouldMoveToCurrentLocation: $shouldMoveToCurrentLocation,
+            tappedLocation: $tappedLocation,
+            vTipPoint: .constant(CGPoint.zero),
+            hideAnnotations: showingSearch
+        )
+        .environmentObject(appSettings)
+        .ignoresSafeArea(.all)
+    }
+
+    // MARK: - iOS 26+ Native TabView (Liquid Glass自動適用)
+
+    @available(iOS 26.0, *)
+    private var ios26Content: some View {
+        ZStack {
+            TabView(selection: $selectedTab) {
+                Tab(value: TabType.search, role: .search) {
+                    mapView
+                } label: {
+                    Label("Search", systemImage: "magnifyingglass")
+                }
+
+                Tab(value: TabType.post) {
+                    mapView
+                } label: {
+                    Label("Post", systemImage: "plus")
+                }
+
+                Tab(value: TabType.location) {
+                    mapView
+                } label: {
+                    Label("Location", systemImage: "location.fill")
+                }
+
+                Tab(value: TabType.profile) {
+                    mapView
+                } label: {
+                    Label("Profile", systemImage: "person.fill")
+                }
+            }
+            .onChange(of: selectedTab) { _, newTab in
+                if isResettingTab {
+                    isResettingTab = false
+                    return
+                }
+                handleTabSelection(newTab)
+            }
+            .ignoresSafeArea(.keyboard)
+
+            // Overlays
+            overlayViews
+        }
+    }
+
+    // MARK: - Legacy (pre-iOS 26)
+
+    private var legacyContent: some View {
+        GeometryReader { proxy in
+            let safeInsets = proxy.safeAreaInsets
+
+            ZStack {
+                mapView
+
+                // Tab bar
+                LiquidGlassBottomTabBar(
+                    onSearchTapped: { handleTabSelection(.search) },
+                    onProfileTapped: { handleTabSelection(.profile) },
+                    onPostTapped: { handleTabSelection(.post) },
+                    onLocationTapped: { handleTabSelection(.location) }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: .trailing, vertical: .bottom))
+                .padding(.horizontal, max(safeInsets.leading, max(safeInsets.trailing, 0)) + 20)
+                .padding(.bottom, 0)
+
+                // Overlays
+                overlayViews
+            }
+            .ignoresSafeArea(.keyboard)
+        }
+    }
+
+    // MARK: - Overlay Views
+
+    @ViewBuilder
+    private var overlayViews: some View {
+        // Profile overlay with slide-in transition from right
+        if showingProfile {
+            Color.black.opacity(0.3)
+                .ignoresSafeArea()
+                .onTapGesture {
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        showingProfile = false
+                    }
+                }
+
+            NavigationStack {
+                TabBarProfileView(selectedUserIdForProfile: $selectedUserIdForProfile)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) {
+                            Button(action: {
+                                withAnimation(.easeInOut(duration: 0.3)) {
+                                    showingProfile = false
+                                }
+                            }) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(MinimalDesign.Colors.primary)
+                            }
+                        }
+                    }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.move(edge: .trailing))
+            .zIndex(100)
+        }
+
+        // Create Post overlay
+        if showingCreatePost {
+            CreatePostView(
+                isPresented: $showingCreatePost,
+                mapManager: mapManager,
+                initialLocation: tappedLocation
+            )
+            .transition(.opacity)
+            .animation(.easeInOut(duration: 0.3), value: showingCreatePost)
+        }
+
+    }
+
+    // MARK: - Tab Selection Handler
+
+    private func handleTabSelection(_ tab: TabType) {
+        switch tab {
+        case .search:
+            SecureLogger.shared.info("Search button tapped in tab bar")
+            if showingCreatePost { showingCreatePost = false }
+            // すぐ前のタブに戻してシートだけ表示する（onChangeの再発火を防ぐ）
+            isResettingTab = true
+            selectedTab = .post
+            searchDetent = .height(120)
+            if authManager.isAuthenticated {
+                showingSearch = true
+            } else {
+                showingAuth = true
+            }
+
+        case .post:
+            SecureLogger.shared.info("Post button tapped in tab bar")
+            if authManager.isAuthenticated {
+                if showingCreatePost {
+                    showingCreatePost = false
+                } else {
+                    tappedLocation = mapManager.region.center
+                    showingCreatePost = true
+                }
+            } else {
+                showingAuth = true
+            }
+
+        case .location:
+            SecureLogger.shared.info("Location button tapped in tab bar")
+            if showingCreatePost { showingCreatePost = false }
+            locationManager.startLocationServices()
+            if let currentLocation = locationManager.location?.coordinate {
+                mapManager.focusOnLocation(currentLocation, zoomLevel: 0.0008)
+            }
+
+        case .profile:
+            SecureLogger.shared.info("Profile button tapped in tab bar")
+            if showingCreatePost { showingCreatePost = false }
+            if authManager.isAuthenticated {
+                showingProfile = true
+            } else {
+                showingAuth = true
+            }
+        }
+    }
+}
 
 // MARK: - Security Methods
 
 extension MainTabView {
-    // TEMPORARILY DISABLED FOR CRASH DEBUGGING
-    //###########################################################################
-    // MARK: - Location Permission Check
-    // Function: checkLocationPermission
-    // Overview: Verify and request location access permissions
-    // Processing: Check CLAuthorizationStatus and request if needed
-    //###########################################################################
     private func checkLocationPermission() {
         let locationManager = CLLocationManager()
         let status = locationManager.authorizationStatus
@@ -351,22 +406,15 @@ extension MainTabView {
             break
         }
     }
-    
-    //###########################################################################
-    // MARK: - App Version Security
-    // Function: checkAppVersionSecurity
-    // Overview: Verify app version integrity and detect tampering
-    // Processing: Check bundle version, build number, and signature
-    //###########################################################################
+
     private func checkAppVersionSecurity() {
         guard let currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else {
             SecureLogger.shared.securityEvent("Unable to determine app version")
             return
         }
-        
-        // 最小要求バージョンチェック（実際の実装では外部設定から取得）
-        let minimumVersion = "1.0.0" // 実際の実装では外部から取得
-        
+
+        let minimumVersion = "1.0.0"
+
         if !isVersionSupported(current: currentVersion, minimum: minimumVersion) {
             authManager.reportSecurityEvent(
                 "outdated_app_version",
@@ -378,31 +426,25 @@ extension MainTabView {
             )
         }
     }
-    
-    /// バージョン比較
+
     private func isVersionSupported(current: String, minimum: String) -> Bool {
         let currentComponents = current.split(separator: ".").compactMap { Int($0) }
         let minimumComponents = minimum.split(separator: ".").compactMap { Int($0) }
-        
+
         for i in 0..<max(currentComponents.count, minimumComponents.count) {
             let currentValue = i < currentComponents.count ? currentComponents[i] : 0
             let minimumValue = i < minimumComponents.count ? minimumComponents[i] : 0
-            
+
             if currentValue > minimumValue {
                 return true
             } else if currentValue < minimumValue {
                 return false
             }
         }
-        
-        return true // 同じバージョン
+
+        return true
     }
 }
-
-
-
-
-
 
 #Preview {
     MainTabView()

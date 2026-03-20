@@ -85,6 +85,7 @@ struct TabBarProfileView: View {
                     // Profile Header
                     ProfileHeaderView(
                         userProfile: viewModel.userProfile,
+                        userId: userId ?? authManager.currentUser?.id,
                         postsCount: photoPosts.count,
                         followersCount: viewModel.followersCount,
                         followingCount: viewModel.followingCount,
@@ -326,6 +327,7 @@ struct TabBarProfileView: View {
 // MARK: - Profile Header View
 struct ProfileHeaderView: View {
     let userProfile: UserProfile?
+    let userId: String?
     let postsCount: Int
     let followersCount: Int
     let followingCount: Int
@@ -366,45 +368,62 @@ struct ProfileHeaderView: View {
                 // Stats
                 StatView(count: postsCount, label: "Posts")
 
-                // Edit Profile or Follow Button
-                if isOwnProfile {
-                    Button(action: onEditProfile) {
-                        Text("Edit")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 70, height: 28)
-                            .background(Color(red: 0x12 / 255.0, green: 0x12 / 255.0, blue: 0x12 / 255.0))
-                            .cornerRadius(6)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color.white.opacity(0.5), lineWidth: 1)
-                            )
+                if let profileUserId = userId ?? userProfile?.id {
+                    NavigationLink(destination: FollowListView(userId: profileUserId, listType: .followers, selectedUserIdForProfile: $selectedUserIdForProfile)) {
+                        StatView(count: followersCount, label: "Followers")
                     }
+                    .buttonStyle(PlainButtonStyle())
+
+                    NavigationLink(destination: FollowListView(userId: profileUserId, listType: .following, selectedUserIdForProfile: $selectedUserIdForProfile)) {
+                        StatView(count: followingCount, label: "Following")
+                    }
+                    .buttonStyle(PlainButtonStyle())
                 } else {
-                    Button(action: onFollowToggle) {
-                        HStack(spacing: 4) {
-                            if isLoadingFollow {
-                                ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle())
-                                    .scaleEffect(0.7)
-                            } else {
-                                Text(isFollowing ? "Following" : "Follow")
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                        }
+                    StatView(count: followersCount, label: "Followers")
+                    StatView(count: followingCount, label: "Following")
+                }
+
+                Spacer()
+            }
+
+            // Edit Profile or Follow Button
+            if isOwnProfile {
+                Button(action: onEditProfile) {
+                    Text("Edit Profile")
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(.white)
-                        .frame(width: 80, height: 28)
-                        .background(isFollowing ? Color(red: 0x12 / 255.0, green: 0x12 / 255.0, blue: 0x12 / 255.0) : Color(red: 0.0, green: 0.55, blue: 0.75))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 32)
+                        .background(Color(red: 0x12 / 255.0, green: 0x12 / 255.0, blue: 0x12 / 255.0))
                         .cornerRadius(6)
                         .overlay(
                             RoundedRectangle(cornerRadius: 6)
                                 .stroke(Color.white.opacity(0.5), lineWidth: 1)
                         )
-                    }
-                    .disabled(isLoadingFollow)
                 }
-
-                Spacer()
+            } else {
+                Button(action: onFollowToggle) {
+                    HStack(spacing: 4) {
+                        if isLoadingFollow {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle())
+                                .scaleEffect(0.7)
+                        } else {
+                            Text(isFollowing ? "Following" : "Follow")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 32)
+                    .background(isFollowing ? Color(red: 0x12 / 255.0, green: 0x12 / 255.0, blue: 0x12 / 255.0) : Color(red: 0.0, green: 0.55, blue: 0.75))
+                    .cornerRadius(6)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.white.opacity(0.5), lineWidth: 1)
+                    )
+                }
+                .disabled(isLoadingFollow)
             }
 
             // Display Name and Bio
