@@ -24,8 +24,6 @@ struct PostPin: View {
     private let cardCornerRadius: CGFloat = 8
     let post: Post
     let onTap: () -> Void
-    // @EnvironmentObject var commentService: CommentService
-    @EnvironmentObject var likeService: LikeService
     @EnvironmentObject var authManager: AuthManager
     @State private var showingUserProfile = false
     @State private var showingImageViewer = false
@@ -167,23 +165,6 @@ struct PostPin: View {
             .padding(.horizontal, 8)
     }
 
-    private var actionBar: some View {
-        HStack(spacing: 6) {
-            Spacer()
-
-            // Like button
-            Button(action: {
-                if let userId = authManager.currentUser?.id {
-                    let _ = likeService.toggleLike(for: post, userId: userId)
-                }
-            }) {
-                Image(systemName: likeService.isLiked(post.id) ? "heart.fill" : "heart")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(likeService.isLiked(post.id) ? .red.opacity(0.7) : .white.opacity(0.6))
-            }
-            .buttonStyle(PlainButtonStyle())
-        }
-    }
 
     var body: some View {
         let hasImage = PostPinUtilities.hasImageContent(post)
@@ -349,13 +330,6 @@ struct PostPin: View {
                     .padding(.bottom, 2)
             }
 
-            // MARK: - Bottom Action Bar (Likes and Comments)
-            if !post.isAnonymous {
-                actionBar
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, 0)
-                    .padding(.top, 1)
-            }
             }  // Close VStack
             .frame(width: cardWidth, height: cardHeight + 12, alignment: .top) // Added tail height
             .padding(.bottom, bottomPadding)
@@ -380,10 +354,6 @@ struct PostPin: View {
             }
         }
         .onAppear {
-            // commentService.loadComments(for: post.id)
-            Task {
-                await likeService.loadLikes(for: post.id, userId: authManager.currentUser?.id)
-            }
         }
         .fullScreenCover(isPresented: $showingUserProfile) {
             let _ = SecureLogger.shared.info("PostPin: Opening profile - authorName: \(post.authorName), authorId: \(post.authorId)")

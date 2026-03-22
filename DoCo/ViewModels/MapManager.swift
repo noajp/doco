@@ -36,6 +36,7 @@ class MapManager: ObservableObject {
     @Published var draftPostCoordinate: CLLocationCoordinate2D?
     @Published var isMapMoving: Bool = false // マップが動いているかどうか
     @Published var isCreatePostViewVisible: Bool = false // 投稿作成ビューが表示されているか
+    var hasSetInitialCamera: Bool = false // 初回カメラ位置設定済みか
     @Published var isProgrammaticMove: Bool = false // プログラムによるマップ移動中かどうか
 
     //###########################################################################

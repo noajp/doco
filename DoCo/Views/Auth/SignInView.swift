@@ -57,7 +57,7 @@ struct SignInView: View {
                     .frame(height: 52)
                     .cornerRadius(26)
 
-                    // Sign Up リンク
+                        // Sign Up リンク
                     HStack(spacing: 4) {
                         Text("Don't have an account?")
                             .font(.system(size: 14))

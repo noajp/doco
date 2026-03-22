@@ -102,7 +102,6 @@ class AuthManager: AuthServiceProtocol {
         }
 
         #if !DEBUG
-        // 本番環境のみパスワード検証
         let passwordValidation = InputValidator.validatePassword(password)
         guard passwordValidation.isValid else {
             logger.error("AuthManager.signUp: weak password")
@@ -153,21 +152,18 @@ class AuthManager: AuthServiceProtocol {
             SecureLogger.shared.authEvent("sign_up_success", userID: user.id.uuidString)
 
             #if DEBUG
-            // 開発環境: メール認証をスキップして直接認証済み状態にする
             currentUser = AppUser(
                 id: user.id.uuidString,
                 email: user.email,
                 createdAt: user.createdAt.ISO8601Format(),
-                homeCountry: nil // サインアップ直後はhome_countryなし
+                homeCountry: nil
             )
             isAuthenticated = true
             logger.info("Development mode: Email verification skipped")
             #else
-            // 本番環境: メール認証が必要
-            // ユーザーは認証メールを確認してログインする必要がある
             currentUser = nil
             isAuthenticated = false
-            logger.info("Production mode: Email verification required. Please check your email to verify your account.")
+            logger.info("Email verification required. Please check your email to verify your account.")
             #endif
 
             // handle_new_user関数が自動的にプロフィールを作成するため、
@@ -626,21 +622,15 @@ class AuthManager: AuthServiceProtocol {
         }
     }
 
-    // MARK: - Development Login Skip
+
+    // MARK: - Development Auth (DEBUG only)
 
     #if DEBUG
-    /// 開発環境でのログインスキップが有効かチェック
-    private func isDevelopmentLoginSkipEnabled() -> Bool {
-        // UserDefaultsまたは環境変数でチェック
-        return UserDefaults.standard.bool(forKey: "DEV_SKIP_LOGIN")
-    }
-
-    /// 開発環境用の認証状態を設定（DBから最新ユーザーを動的に取得）
+    /// DEBUGモード用: 指定IDのユーザーとしてログイン（CLI指示で切り替え）
+    /// 切り替え時は profiles テーブルの created_at を更新して最新にする
     func enableDevelopmentAuth() {
         Task {
             do {
-                // Service roleキーを使用してDBから直接ユーザー情報を取得
-                // 注意: これは開発環境専用で、本番では絶対に使用しないこと
                 let response = try await (await supabase)
                     .from("profiles")
                     .select("id, display_name, created_at")
@@ -659,29 +649,24 @@ class AuthManager: AuthServiceProtocol {
 
                 if let profiles = try? decoder.decode([SimpleProfile].self, from: response.data),
                    let latestProfile = profiles.first {
-
-
+                    let homeCountry = try? await fetchUserHomeCountry(userId: latestProfile.id)
                     let devUser = AppUser(
                         id: latestProfile.id,
-                        email: "dev@localhost.test", // 開発用ダミーメール
+                        email: "dev@localhost.test",
                         createdAt: latestProfile.created_at.ISO8601Format(),
-                        homeCountry: nil // 開発モードではhome_countryなし
+                        homeCountry: homeCountry
                     )
-
                     await MainActor.run {
                         self.currentUser = devUser
                         self.isAuthenticated = true
                     }
                 } else {
-                    // DBにユーザーがいない場合は認証状態をクリア
                     await MainActor.run {
-                        self.logger.warning("No users found in DB for development auth")
                         self.currentUser = nil
                         self.isAuthenticated = false
                     }
                 }
             } catch {
-                // エラー時は認証状態をクリア
                 await MainActor.run {
                     self.logger.error("Failed to enable development auth: \(error.localizedDescription)")
                     self.currentUser = nil
@@ -689,23 +674,6 @@ class AuthManager: AuthServiceProtocol {
                 }
             }
         }
-    }
-
-    /// 開発環境ログインスキップの有効化
-    func enableDevelopmentLoginSkip() {
-        UserDefaults.standard.set(true, forKey: "DEV_SKIP_LOGIN")
-        logger.info("Development login skip enabled")
-
-        // 非同期で認証状態を設定
-        enableDevelopmentAuth()
-    }
-
-    /// 開発環境ログインスキップの無効化
-    func disableDevelopmentLoginSkip() {
-        UserDefaults.standard.removeObject(forKey: "DEV_SKIP_LOGIN")
-        currentUser = nil
-        isAuthenticated = false
-        logger.info("Development login skip disabled")
     }
     #endif
 

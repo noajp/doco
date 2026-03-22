@@ -129,6 +129,9 @@ struct MainTabView: View {
 
             #if DEBUG
             authManager.enableDevelopmentAuth()
+            Task { @MainActor in
+                await mapManager.fetchInitialPostsIfNeeded()
+            }
             #else
             Task { @MainActor in
                 if !authManager.isAuthenticated {
@@ -144,12 +147,6 @@ struct MainTabView: View {
                 }
             }
             #endif
-
-            #if DEBUG
-            Task { @MainActor in
-                await mapManager.fetchInitialPostsIfNeeded()
-            }
-            #endif
         }
         .onChange(of: locationManager.location) { _, newLocation in
             if !hasSetInitialLocation, let location = newLocation?.coordinate {
@@ -159,7 +156,7 @@ struct MainTabView: View {
             }
         }
         .onChange(of: authManager.isAuthenticated) { _, authed in
-            if authed {
+            if authed && !hasSetInitialLocation {
                 Task { @MainActor in
                     await mapManager.fetchInitialPostsIfNeeded()
                     if let homeCountryCode = authManager.currentUser?.homeCountry,
@@ -220,25 +217,9 @@ struct MainTabView: View {
     // MARK: - iOS 26+ Native TabView (Liquid Glass自動適用)
 
     @available(iOS 26.0, *)
-    private var tabSelection: Binding<TabType> {
-        Binding(
-            get: { selectedTab },
-            set: { newValue in
-                if isResettingTab {
-                    isResettingTab = false
-                    selectedTab = newValue
-                    return
-                }
-                selectedTab = newValue
-                handleTabSelection(newValue)
-            }
-        )
-    }
-
-    @available(iOS 26.0, *)
     private var ios26Content: some View {
         ZStack {
-            TabView(selection: tabSelection) {
+            TabView(selection: $selectedTab) {
                 Tab(value: TabType.search, role: .search) {
                     mapView
                 } label: {
@@ -263,9 +244,15 @@ struct MainTabView: View {
                     Label("Profile", systemImage: "person.fill")
                 }
             }
+            .onChange(of: selectedTab) { _, newTab in
+                if isResettingTab {
+                    isResettingTab = false
+                    return
+                }
+                handleTabSelection(newTab)
+            }
             .ignoresSafeArea(.keyboard)
 
-            // Overlays
             overlayViews
         }
     }
@@ -361,11 +348,10 @@ struct MainTabView: View {
         case .search:
             SecureLogger.shared.info("Search button tapped in tab bar")
             if showingCreatePost { showingCreatePost = false }
-            // すぐ前のタブに戻してシートだけ表示する（onChangeの再発火を防ぐ）
             isResettingTab = true
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
+            var searchTransaction = Transaction()
+            searchTransaction.disablesAnimations = true
+            withTransaction(searchTransaction) {
                 selectedTab = .post
             }
             searchDetent = .height(120)
@@ -400,9 +386,9 @@ struct MainTabView: View {
             SecureLogger.shared.info("Profile button tapped in tab bar")
             if showingCreatePost { showingCreatePost = false }
             isResettingTab = true
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
+            var profileTransaction = Transaction()
+            profileTransaction.disablesAnimations = true
+            withTransaction(profileTransaction) {
                 selectedTab = .post
             }
             if authManager.isAuthenticated {

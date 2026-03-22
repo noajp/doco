@@ -45,22 +45,22 @@ struct FollowListView: View {
                     Spacer()
                 }
             } else if viewModel.users.isEmpty {
-                VStack(spacing: 16) {
+                VStack(spacing: 12) {
                     Spacer()
                     Image(systemName: listType == .followers ? "person.crop.circle" : "person.crop.circle.badge.plus")
-                        .font(.system(size: 48))
+                        .font(.system(size: 40))
                         .foregroundColor(MinimalDesign.Colors.textTertiary)
                     Text("No \(listType.title.lowercased()) yet")
-                        .font(.title3)
-                        .fontWeight(.medium)
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundColor(MinimalDesign.Colors.text)
                     Text(listType == .followers ? "When people follow this account, they'll appear here." : "When this account follows people, they'll appear here.")
-                        .font(.body)
+                        .font(.system(size: 14))
                         .foregroundColor(MinimalDesign.Colors.textSecondary)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
+                        .padding(.horizontal, 16)
                     Spacer()
                 }
+                .frame(maxWidth: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {

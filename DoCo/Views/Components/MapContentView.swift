@@ -119,8 +119,6 @@ struct MapContentView: View {
                 // No popup action
             }
             .environmentObject(authManager)
-            .environmentObject(LikeService.shared)
-            // .environmentObject(CommentService.shared)
 
         case .thumbnailLarge:
             // Photo posts as large thumbnails (70px), text posts as dots
@@ -225,12 +223,14 @@ struct MapContentView: View {
         .onAppear {
             locationManager.requestLocation()
 
-            // ユーザーのhome_countryがあれば、その国のランドマークを表示
+            // 初回のみホームカントリーのランドマークに移動（タブ切り替え時は実行しない）
+            guard !mapManager.hasSetInitialCamera else { return }
+            mapManager.hasSetInitialCamera = true
+
             Task {
                 if let userProfile = authManager.currentUser,
                    let homeCountryCode = userProfile.homeCountry,
                    let country = CountryData.country(for: homeCountryCode) {
-                    // ホーム国のランドマークに移動（3Dビュー）
                     mapCameraPosition = .camera(
                         MapCamera(
                             centerCoordinate: country.coordinate,
@@ -239,9 +239,7 @@ struct MapContentView: View {
                             pitch: 60
                         )
                     )
-                    ConsoleLogger.shared.forceLog("MapContentView: Moved to home country \(country.name) at \(country.landmarkName)")
                 } else if let location = locationManager.location {
-                    // ホーム国が未設定なら現在地を使用
                     mapCameraPosition = .camera(
                         MapCamera(
                             centerCoordinate: location.coordinate,
@@ -251,7 +249,6 @@ struct MapContentView: View {
                         )
                     )
                 } else {
-                    // 位置情報もない場合はデバイスのロケールから推測
                     let countryCode = Locale.current.region?.identifier ?? "JP"
                     if let country = CountryData.country(for: countryCode) {
                         mapCameraPosition = .camera(
@@ -262,7 +259,6 @@ struct MapContentView: View {
                                 pitch: 60
                             )
                         )
-                        ConsoleLogger.shared.forceLog("MapContentView: Moved to device locale country \(country.name)")
                     }
                 }
             }
