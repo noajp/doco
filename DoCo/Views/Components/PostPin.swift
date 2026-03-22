@@ -32,6 +32,7 @@ struct PostPin: View {
     // @State private var showingComments = false
     @State private var showingDeleteAlert = false
     @State private var showingReport = false
+    @State private var showingPostOptions = false
     private var borderWidth: CGFloat { 1.2 }
 
     //###########################################################################
@@ -302,38 +303,36 @@ struct PostPin: View {
                             showingUserProfile = true
                         }
 
-                    // User ID (タップ可能)
-                    Text("@\(post.authorName)")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.white.opacity(0.8))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .onTapGesture {
-                            showingUserProfile = true
+                    // Display name + @userid
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(post.authorName)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if let userid = post.authorUserId, !userid.isEmpty {
+                            Text("@\(userid)")
+                                .font(.system(size: 8))
+                                .foregroundColor(.white.opacity(0.5))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
                         }
+                    }
+                    .onTapGesture {
+                        showingUserProfile = true
+                    }
 
                     Spacer()
 
-                    // Menu button - delete for own posts, report for others
-                    let isOwner = post.authorId.lowercased() == authManager.currentUser?.id.lowercased()
-                    Menu {
-                        if isOwner {
-                            Button(role: .destructive) {
-                                showingDeleteAlert = true
-                            } label: {
-                                Label("Delete Post", systemImage: "trash")
-                            }
-                        } else {
-                            Button(role: .destructive) {
-                                showingReport = true
-                            } label: {
-                                Label("Report Post", systemImage: "flag")
-                            }
-                        }
+                    // Options button - delete for own posts, report for others
+                    Button {
+                        showingPostOptions = true
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(.white)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(PlainButtonStyle())
                 }
@@ -365,8 +364,8 @@ struct PostPin: View {
         }  // Close ZStack
         }  // Close GlassEffectContainer
         .contextMenu {
-            let isOwner = post.authorId.lowercased() == authManager.currentUser?.id.lowercased()
-            if isOwner {
+            if let currentId = authManager.currentUser?.id,
+               post.authorId.lowercased() == currentId.lowercased() {
                 Button(role: .destructive) {
                     showingDeleteAlert = true
                 } label: {
@@ -418,6 +417,19 @@ struct PostPin: View {
         }
         .sheet(isPresented: $showingReport) {
             ReportView(targetType: "post", targetId: post.id.uuidString)
+        }
+        .confirmationDialog("Post Options", isPresented: $showingPostOptions) {
+            if let currentId = authManager.currentUser?.id,
+               post.authorId.lowercased() == currentId.lowercased() {
+                Button("Delete Post", role: .destructive) {
+                    showingDeleteAlert = true
+                }
+            } else {
+                Button("Report Post", role: .destructive) {
+                    showingReport = true
+                }
+            }
+            Button("Cancel", role: .cancel) {}
         }
         // Close the view modifiers chain
     } // End of body

@@ -187,6 +187,7 @@ final class MyPageViewModelTests: XCTestCase {
             displayName: "Test User",
             bio: "Test bio",
             avatarUrl: nil,
+            headerImageUrl: nil,
             homeCountry: nil,
             postCount: nil,
             followerCount: nil,

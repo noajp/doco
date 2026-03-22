@@ -54,7 +54,7 @@ struct CreatePostView: View {
                             VStack(spacing: 0) {
                                 postCreationView
                             }
-                            .frame(width: 320, height: viewModel.selectedImageData != nil ? 420 : 250)
+                            .frame(width: 320, height: viewModel.selectedImageData != nil ? 450 : 250)
                             .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 10))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10)
@@ -195,7 +195,7 @@ struct CreatePostView: View {
         let screenHeight = await UIScreen.main.bounds.height
 
         // カードの高さ（画像あり: 420, なし: 250）+ 三角の高さ（25）
-        let cardHeight: CGFloat = viewModel.selectedImageData != nil ? 420 : 250
+        let cardHeight: CGFloat = viewModel.selectedImageData != nil ? 450 : 250
         let tailHeight: CGFloat = 25
 
         // カードの位置は画面の中央やや下（y: screenHeight / 1.8）
@@ -334,7 +334,7 @@ struct CreatePostView: View {
                         Image(uiImage: uiImage)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
-                            .frame(width: 260, height: 195) // 4:3のアスペクト比で横長に (260 * 0.75 = 195)
+                            .frame(width: 290, height: 218) // 4:3のアスペクト比で横長に
                             .clipShape(RoundedRectangle(cornerRadius: 8))
 
                         // 削除ボタン
@@ -498,9 +498,11 @@ struct CreatePostView: View {
                 viewModel.showPrivacyDropdown.toggle()
             }
         }) {
-            Image(systemName: viewModel.showPrivacyDropdown ? "chevron.down" : "chevron.right")
+            Image(systemName: "chevron.right")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundColor(.black.opacity(0.85))
+                .rotationEffect(.degrees(viewModel.showPrivacyDropdown ? 90 : 0))
+                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.showPrivacyDropdown)
                 .frame(width: 26, height: 26)
                 .background(glassCircleBackground)
                 .clipShape(Circle())
@@ -537,7 +539,7 @@ struct CreatePostView: View {
 
     private var privacyDescriptionLabel: some View {
         Text(
-            viewModel.selectedPrivacyType == .publicPost ? "Publicly" : "Anonymously"
+            viewModel.selectedPrivacyType == .publicPost ? "Public" : "Anonymous"
         )
         .font(.system(size: 11, weight: .medium))
         .foregroundColor(.white.opacity(0.85))
@@ -655,8 +657,8 @@ struct CreatePostView: View {
 
             // Privacy options
             VStack(alignment: .leading, spacing: 1) {
-                privacyPopupOption(.anonymous, "person.fill.questionmark", .black, "Anonymously", "Your identity will be hidden")
-                privacyPopupOption(.publicPost, "globe", .black, "Publicly", "Everyone can see this post")
+                privacyPopupOption(.anonymous, "person.fill.questionmark", .black, "Anonymous", "Your identity will be hidden")
+                privacyPopupOption(.publicPost, "globe", .black, "Public", "Everyone can see this post")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
@@ -708,6 +710,7 @@ struct CreatePostView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+            .contentShape(Rectangle())
             .background(viewModel.selectedPrivacyType == type ? .black.opacity(0.05) : .clear)
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }

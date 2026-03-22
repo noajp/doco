@@ -61,13 +61,15 @@ class MapManager: ObservableObject {
     // Display mode thresholds (mapSpan latitudeDelta)
     private let fullSizeThreshold = 0.05       // ~5km - Full size PostPin (text only)
     private let fullSizePhotoThreshold = 0.005  // ~500m - Full size PostPin (with photo)
-    private let thumbnailThreshold = 0.5       // ~50km - Photo thumbnails, text dots
+    private let thumbnailLargeThreshold = 0.2  // ~20km - Large thumbnails (70px)
+    private let thumbnailSmallThreshold = 0.5  // ~50km - Small thumbnails (50px)
     private let dotThreshold = 1.0             // ~100km - All posts as dots
     private let clusterThreshold = 5.0         // ~500km+ - Clustering
 
     enum DisplayMode {
         case fullSize       // Full PostPin display with all details
-        case thumbnail      // Photo posts as thumbnails, text as dots
+        case thumbnailLarge // Photo posts as large thumbnails (70px)
+        case thumbnailSmall // Photo posts as small thumbnails (50px)
         case dot            // All posts as small dots
         case cluster        // Cluster grouping at far zoom
     }
@@ -76,8 +78,10 @@ class MapManager: ObservableObject {
         let span = region.span.latitudeDelta
         if span <= fullSizeThreshold {
             return .fullSize
-        } else if span <= thumbnailThreshold {
-            return .thumbnail
+        } else if span <= thumbnailLargeThreshold {
+            return .thumbnailLarge
+        } else if span <= thumbnailSmallThreshold {
+            return .thumbnailSmall
         } else if span <= dotThreshold {
             return .dot
         } else {
@@ -96,8 +100,10 @@ class MapManager: ObservableObject {
 
         if span <= threshold {
             return .fullSize
-        } else if span <= thumbnailThreshold {
-            return .thumbnail
+        } else if span <= thumbnailLargeThreshold {
+            return .thumbnailLarge
+        } else if span <= thumbnailSmallThreshold {
+            return .thumbnailSmall
         } else if span <= dotThreshold {
             return .dot
         } else {
@@ -107,7 +113,7 @@ class MapManager: ObservableObject {
 
     // Legacy compatibility properties
     private var nearDistanceThreshold: Double { fullSizeThreshold }
-    private var midDistanceThreshold: Double { thumbnailThreshold }
+    private var midDistanceThreshold: Double { thumbnailSmallThreshold }
 
     //###########################################################################
     // MARK: - Computed Properties
@@ -121,7 +127,7 @@ class MapManager: ObservableObject {
             // Show all posts at full size
             return posts
 
-        case .thumbnail:
+        case .thumbnailLarge, .thumbnailSmall:
             // Show all posts (will be rendered as thumbnails or dots based on content)
             let highEngagement = posts.filter { !$0.isAnonymous && $0.likeCount > 0 }
             let regular = posts.filter { $0.isAnonymous || $0.likeCount == 0 }
@@ -195,7 +201,7 @@ class MapManager: ObservableObject {
                 case .fullSize:
                     self.adjustPostPositions()
                     self.calculatePostOpacities()
-                case .thumbnail, .dot:
+                case .thumbnailLarge, .thumbnailSmall, .dot:
                     // No position adjustment needed for smaller representations
                     break
                 case .cluster:

@@ -56,7 +56,6 @@ class PostService: ObservableObject {
                 .select(selectColumns)
                 .eq("user_id", value: userUUID.uuidString)
                 .order("created_at", ascending: false)
-                .limit(100)
                 .execute()
 
             let decoder = JSONDecoder()
@@ -498,19 +497,21 @@ class PostService: ObservableObject {
         isLoading = true
         defer { isLoading = false }
 
-        secureLogger.info("Deleting post: \(postId)")
+        let postIdString = postId.uuidString.lowercased()
+        secureLogger.info("Deleting post: \(postIdString)")
 
         do {
             _ = try await supabaseClient
                 .from("posts")
                 .delete()
-                .eq("id", value: postId.uuidString)
+                .eq("id", value: postIdString)
+                .select()
                 .execute()
 
             // ローカル配列からも削除
             posts.removeAll { $0.id == postId }
 
-            secureLogger.info("Post deleted successfully: \(postId)")
+            secureLogger.info("Post deleted successfully: \(postIdString)")
             return true
 
         } catch {

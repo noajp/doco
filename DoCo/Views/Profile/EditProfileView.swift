@@ -1,153 +1,200 @@
 //======================================================================
 // MARK: - EditProfileView.swift
 // Function: Profile Editing View
-// Overview: Full-screen profile editor with avatar, display name, and bio
-// Processing: Load current profile → Allow photo/text editing → Validate input → Save to Supabase → Dismiss
+// Overview: Full-screen profile editor with header banner, avatar, display name, and bio
+// Processing: Load current profile → Allow header/avatar editing → Validate input → Save to Supabase → Dismiss
 //======================================================================
 import SwiftUI
 import PhotosUI
 import UIKit
 
-//###########################################################################
-// MARK: - Edit Profile View
-// Function: EditProfileView
-// Overview: Navigation-based profile editing interface with photo picker and form validation
-// Processing: Initialize state → Load user data → Handle photo selection → Validate and save changes
-//###########################################################################
-
 struct EditProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = MyPageViewModel()
     @EnvironmentObject var authManager: AuthManager
-    
+
     @State private var displayName = ""
     @State private var bio = ""
-    @State private var userId = ""
     @State private var isLoading = false
     @State private var errorMessage = ""
     @State private var showError = false
-    // Success popup is not shown per request; dismiss after save instead
-    @State private var selectedPhotoItem: PhotosPickerItem?
+
+    // Avatar photo picker
+    @State private var selectedAvatarItem: PhotosPickerItem?
     @State private var localAvatarImage: UIImage?
-    
+    @State private var showingAvatarCrop = false
+    @State private var avatarToCrop: UIImage?
+
+    // Header photo picker
+    @State private var selectedHeaderItem: PhotosPickerItem?
+    @State private var localHeaderImage: UIImage?
+
     // Input limits
     private let maxDisplayNameLength = 30
     private let maxBioLength = 150
-    
+
+    // Layout constants
+    private let headerHeight: CGFloat = 200
+
     var body: some View {
         NavigationView {
             ScrollView {
-                VStack(spacing: MinimalDesign.Spacing.lg) {
-                    // Profile Image Section
-                    VStack(spacing: MinimalDesign.Spacing.md) {
-                        let avatarUrl = viewModel.userProfile?.avatarUrl
-                        
-                        PhotosPicker(selection: $selectedPhotoItem,
+                VStack(spacing: 0) {
+                    // MARK: - Header + Avatar Section
+                    ZStack(alignment: .bottomLeading) {
+                        // Header banner image
+                        PhotosPicker(selection: $selectedHeaderItem,
                                    matching: .images,
                                    photoLibrary: .shared()) {
-                            Group {
-                                if let image = localAvatarImage {
+                            ZStack {
+                                if let image = localHeaderImage {
                                     Image(uiImage: image)
                                         .resizable()
                                         .aspectRatio(contentMode: .fill)
-                                } else if let avatarUrl = avatarUrl, let url = URL(string: avatarUrl) {
+                                        .frame(height: headerHeight)
+                                        .clipped()
+                                } else if let headerUrl = viewModel.userProfile?.headerImageUrl,
+                                          let url = URL(string: headerUrl) {
                                     AsyncImage(url: url) { image in
                                         image
                                             .resizable()
                                             .aspectRatio(contentMode: .fill)
+                                            .frame(height: headerHeight)
+                                            .clipped()
                                     } placeholder: {
-                                        profilePlaceholder
+                                        headerPlaceholder
                                     }
                                 } else {
-                                    profilePlaceholder
+                                    headerPlaceholder
                                 }
+
+                                // Camera icon overlay
+                                Image(systemName: "camera.fill")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.white)
+                                    .padding(12)
+                                    .background(Color.black.opacity(0.5))
+                                    .clipShape(Circle())
                             }
-                            .frame(width: 100, height: 100)
-                            .clipShape(Circle())
+                            .frame(maxWidth: .infinity)
+                            .frame(height: headerHeight)
                         }
                         .buttonStyle(PlainButtonStyle())
-                        
-                        PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
-                            Text("Change Photo")
-                                .font(MinimalDesign.Typography.body)
-                                .foregroundColor(.white)
+
+                        // Avatar circle (overlapping bottom-left)
+                        PhotosPicker(selection: $selectedAvatarItem,
+                                   matching: .images,
+                                   photoLibrary: .shared()) {
+                            ZStack(alignment: .bottomTrailing) {
+                                Group {
+                                    if let image = localAvatarImage {
+                                        Image(uiImage: image)
+                                            .resizable()
+                                            .aspectRatio(contentMode: .fill)
+                                    } else if let avatarUrl = viewModel.userProfile?.avatarUrl,
+                                              let url = URL(string: avatarUrl) {
+                                        AsyncImage(url: url) { image in
+                                            image
+                                                .resizable()
+                                                .aspectRatio(contentMode: .fill)
+                                        } placeholder: {
+                                            avatarPlaceholder
+                                        }
+                                    } else {
+                                        avatarPlaceholder
+                                    }
+                                }
+                                .frame(width: 80, height: 80)
+                                .clipShape(Circle())
+                                .overlay(
+                                    Circle()
+                                        .stroke(MinimalDesign.Colors.background, lineWidth: 3)
+                                )
+
+                                // Small camera badge
+                                Image(systemName: "camera.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.white)
+                                    .padding(6)
+                                    .background(Color.black.opacity(0.6))
+                                    .clipShape(Circle())
+                                    .offset(x: 2, y: 2)
+                            }
                         }
                         .buttonStyle(PlainButtonStyle())
+                        .offset(x: 20, y: 40)
                     }
-                    
-                    // User ID Display (Read-only)
-                    VStack(alignment: .leading, spacing: MinimalDesign.Spacing.xs) {
-                        Text("User ID")
-                            .font(MinimalDesign.Typography.caption)
-                            .foregroundColor(MinimalDesign.Colors.secondary)
-                        
-                        Text(userId.isEmpty ? "Loading..." : String(userId.prefix(8)))
-                            .font(MinimalDesign.Typography.body)
-                            .foregroundColor(MinimalDesign.Colors.tertiary)
-                            .padding(MinimalDesign.Spacing.sm)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(MinimalDesign.Colors.secondaryBackground.opacity(0.5))
-                            .cornerRadius(MinimalDesign.Radius.sm)
-                    }
-                    .padding(.horizontal, MinimalDesign.Spacing.md)
-                    
-                    // Form Fields
-                    VStack(spacing: MinimalDesign.Spacing.md) {
+
+                    // Spacer for avatar overflow
+                    Spacer()
+                        .frame(height: 52)
+
+                    // MARK: - Form Fields
+                    VStack(spacing: 20) {
                         // Display Name Field
-                        VStack(alignment: .leading, spacing: MinimalDesign.Spacing.xs) {
+                        VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text("Display Name")
-                                    .font(MinimalDesign.Typography.caption)
-                                    .foregroundColor(MinimalDesign.Colors.secondary)
+                                Text("Name")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.6))
                                 Spacer()
                                 Text("\(displayName.count)/\(maxDisplayNameLength)")
-                                    .font(MinimalDesign.Typography.caption)
-                                    .foregroundColor(displayName.count > maxDisplayNameLength ? .red : MinimalDesign.Colors.tertiary)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(displayName.count > maxDisplayNameLength ? .red : .white.opacity(0.4))
                             }
-                            
+
                             TextField("Enter display name", text: $displayName)
                                 .onChange(of: displayName) { _, newValue in
                                     if newValue.count > maxDisplayNameLength {
                                         displayName = String(newValue.prefix(maxDisplayNameLength))
                                     }
                                 }
-                                .padding(MinimalDesign.Spacing.sm)
-                                .background(MinimalDesign.Colors.secondaryBackground)
-                                .cornerRadius(MinimalDesign.Radius.sm)
-                                .foregroundColor(MinimalDesign.Colors.primary)
+                                .font(.system(size: 16))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .background(Color.clear)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                )
                         }
-                        
+
                         // Bio Field
-                        VStack(alignment: .leading, spacing: MinimalDesign.Spacing.xs) {
+                        VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Text("Bio")
-                                    .font(MinimalDesign.Typography.caption)
-                                    .foregroundColor(MinimalDesign.Colors.secondary)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.6))
                                 Spacer()
                                 Text("\(bio.count)/\(maxBioLength)")
-                                    .font(MinimalDesign.Typography.caption)
-                                    .foregroundColor(bio.count > maxBioLength ? .red : MinimalDesign.Colors.tertiary)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(bio.count > maxBioLength ? .red : .white.opacity(0.4))
                             }
-                            
+
                             TextEditor(text: $bio)
                                 .onChange(of: bio) { _, newValue in
                                     if newValue.count > maxBioLength {
                                         bio = String(newValue.prefix(maxBioLength))
                                     }
                                 }
+                                .font(.system(size: 16))
+                                .foregroundColor(.white)
                                 .frame(height: 100)
-                                .padding(MinimalDesign.Spacing.sm)
-                                .background(MinimalDesign.Colors.secondaryBackground)
-                                .cornerRadius(MinimalDesign.Radius.sm)
-                                .foregroundColor(MinimalDesign.Colors.primary)
                                 .scrollContentBackground(.hidden)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(Color.clear)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                )
                         }
                     }
-                    .padding(.horizontal, MinimalDesign.Spacing.md)
-                    
+                    .padding(.horizontal, 20)
+
                     Spacer(minLength: 50)
                 }
-                .padding(.top, MinimalDesign.Spacing.lg)
             }
             .background(MinimalDesign.Colors.background)
             .navigationTitle("Edit Profile")
@@ -157,9 +204,9 @@ struct EditProfileView: View {
                     Button("Cancel") {
                         dismiss()
                     }
-                    .foregroundColor(MinimalDesign.Colors.secondary)
+                    .foregroundColor(.white.opacity(0.7))
                 }
-                
+
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Save") {
                         Task {
@@ -173,15 +220,30 @@ struct EditProfileView: View {
             .onAppear {
                 loadCurrentProfile()
             }
-            .onChange(of: selectedPhotoItem) { _, newItem in
+            .onChange(of: selectedAvatarItem) { _, newItem in
+                guard let item = newItem else { return }
+                Task { @MainActor in
+                    do {
+                        if let data = try await item.loadTransferable(type: Data.self),
+                           let ui = UIImage(data: data) {
+                            avatarToCrop = ui
+                            showingAvatarCrop = true
+                        }
+                    } catch {
+                        errorMessage = "Failed to load selected image"
+                        showError = true
+                    }
+                }
+            }
+            .onChange(of: selectedHeaderItem) { _, newItem in
                 guard let item = newItem else { return }
                 Task { @MainActor in
                     do {
                         if let data = try await item.loadTransferable(type: Data.self) {
                             if let ui = UIImage(data: data) {
-                                localAvatarImage = ui
+                                localHeaderImage = ui
                             }
-                            await viewModel.updateAvatar(imageData: data)
+                            await viewModel.updateHeaderImage(imageData: data)
                         }
                     } catch {
                         errorMessage = "Failed to load selected image"
@@ -194,7 +256,6 @@ struct EditProfileView: View {
             } message: {
                 Text(errorMessage)
             }
-            // Success popup removed: we dismiss on successful save
             .overlay {
                 if isLoading {
                     Color.black.opacity(0.5)
@@ -207,31 +268,53 @@ struct EditProfileView: View {
                 }
             }
         }
+        .overlay {
+            if showingAvatarCrop, let image = avatarToCrop {
+                AvatarCropView(
+                    image: image,
+                    onCropped: { croppedImage in
+                        localAvatarImage = croppedImage
+                        showingAvatarCrop = false
+                        selectedAvatarItem = nil
+                        if let data = croppedImage.jpegData(compressionQuality: 0.8) {
+                            Task {
+                                await viewModel.updateAvatar(imageData: data)
+                            }
+                        }
+                    },
+                    onCancel: {
+                        showingAvatarCrop = false
+                        selectedAvatarItem = nil
+                    }
+                )
+                .transition(.opacity)
+                .ignoresSafeArea()
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: showingAvatarCrop)
     }
-    
-    //###########################################################################
-    // MARK: - Profile Placeholder
-    // Function: profilePlaceholder
-    // Overview: Default avatar placeholder when no image is set
-    // Processing: Create circle → Fill with secondary color → Add person icon
-    //###########################################################################
 
-    private var profilePlaceholder: some View {
+    // MARK: - Header Placeholder
+
+    private var headerPlaceholder: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.1))
+            .frame(height: headerHeight)
+    }
+
+    // MARK: - Avatar Placeholder
+
+    private var avatarPlaceholder: some View {
         Circle()
             .fill(MinimalDesign.Colors.secondary)
             .overlay(
                 Image(systemName: "person.fill")
                     .foregroundColor(MinimalDesign.Colors.tertiary)
-                    .font(.system(size: 40))
+                    .font(.system(size: 30))
             )
     }
-    
-    //###########################################################################
+
     // MARK: - Profile Loading
-    // Function: loadCurrentProfile
-    // Overview: Load current user profile data on view appear
-    // Processing: Call ViewModel loadUserData → Extract profile fields → Populate form state
-    //###########################################################################
 
     private func loadCurrentProfile() {
         Task {
@@ -240,20 +323,13 @@ struct EditProfileView: View {
             if let profile = viewModel.userProfile {
                 displayName = profile.displayName ?? ""
                 bio = profile.bio ?? ""
-                userId = profile.id
             }
         }
     }
-    
-    //###########################################################################
+
     // MARK: - Profile Saving
-    // Function: saveProfile
-    // Overview: Validate and save profile changes to Supabase
-    // Processing: Validate inputs → Set loading state → Call ViewModel update → Handle errors → Dismiss on success
-    //###########################################################################
 
     private func saveProfile() async {
-        // Input validation
         guard validateInputs() else { return }
 
         isLoading = true
@@ -268,20 +344,13 @@ struct EditProfileView: View {
             errorMessage = error
             showError = true
         } else {
-            // Do not show success popup; close the screen silently
             dismiss()
         }
     }
-    
-    //###########################################################################
+
     // MARK: - Input Validation
-    // Function: validateInputs
-    // Overview: Validate display name before saving
-    // Processing: Check not empty → Check minimum length (2 chars) → Show error if invalid → Return validation result
-    //###########################################################################
 
     private func validateInputs() -> Bool {
-        // Display name validation
         if displayName.isEmpty {
             errorMessage = "Please enter a display name"
             showError = true

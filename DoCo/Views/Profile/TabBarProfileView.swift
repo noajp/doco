@@ -19,6 +19,7 @@ import CoreLocation
 struct TabBarProfileView: View {
     let userId: String? // If nil, shows current user's profile
     @Binding var selectedUserIdForProfile: String?
+    var onNavigateToPost: ((Post) -> Void)?
 
     @StateObject private var viewModel: MyPageViewModel
     @EnvironmentObject var authManager: AuthManager
@@ -27,7 +28,6 @@ struct TabBarProfileView: View {
     // @EnvironmentObject var commentService: CommentService
     @EnvironmentObject var blockService: BlockService
     @EnvironmentObject var notificationService: NotificationService
-    @State private var selectedPost: Post?
     @State private var showingEditProfile = false
     @State private var showingSettings = false
     @State private var showingAuth = false
@@ -37,6 +37,10 @@ struct TabBarProfileView: View {
     @State private var showingProfileOptions = false
     @State private var showingBlockAlert = false
     @State private var showingReport = false
+    @State private var postToDelete: Post?
+    @State private var showingDeletePostAlert = false
+
+    @State private var selectedContentTab: ProfileContentTab = .photos
 
     // Grid layout configuration
     private let columns = [
@@ -52,9 +56,10 @@ struct TabBarProfileView: View {
     // Processing: Set userId → Configure ViewModel auto-load based on context
     //###########################################################################
 
-    init(userId: String? = nil, selectedUserIdForProfile: Binding<String?> = .constant(nil)) {
+    init(userId: String? = nil, selectedUserIdForProfile: Binding<String?> = .constant(nil), onNavigateToPost: ((Post) -> Void)? = nil) {
         self.userId = userId
         self._selectedUserIdForProfile = selectedUserIdForProfile
+        self.onNavigateToPost = onNavigateToPost
 
         // IMPORTANT: Prevent auto-loading when viewing another user's profile
         // If userId is provided, we'll manually load that user's data
@@ -64,7 +69,6 @@ struct TabBarProfileView: View {
 
     var body: some View {
         ZStack {
-            // Background layer (solid black #121212)
             MinimalDesign.Colors.background
                 .ignoresSafeArea()
 
@@ -86,56 +90,96 @@ struct TabBarProfileView: View {
                     ProfileHeaderView(
                         userProfile: viewModel.userProfile,
                         userId: userId ?? authManager.currentUser?.id,
-                        postsCount: photoPosts.count,
+                        postsCount: viewModel.userPosts.count,
                         followersCount: viewModel.followersCount,
                         followingCount: viewModel.followingCount,
                         isOwnProfile: isOwnProfile,
                         isFollowing: isFollowing,
                         isLoadingFollow: isLoadingFollow,
                         selectedUserIdForProfile: $selectedUserIdForProfile,
-                        onEditProfile: {
-                            showingEditProfile = true
-                        },
                         onFollowToggle: {
                             Task {
                                 await toggleFollow()
                             }
                         }
                     )
-                    .padding(.horizontal, 16)
-                    .padding(.top, 16)
-                    .padding(.bottom, 20)
+
+                    // Content Tab Selector
+                    ProfileContentTabBar(selectedTab: $selectedContentTab)
 
                     Divider()
                         .background(Color.white.opacity(0.2))
 
-                    // Photo Grid
-                    if photoPosts.isEmpty {
-                        VStack(spacing: 12) {
-                            Image(systemName: "photo.on.rectangle.angled")
-                                .font(.system(size: 48))
-                                .foregroundColor(.white.opacity(0.5))
+                    // Content based on selected tab
+                    switch selectedContentTab {
+                    case .photos:
+                        if photoPosts.isEmpty {
+                            VStack(spacing: 12) {
+                                Image(systemName: "photo.on.rectangle.angled")
+                                    .font(.system(size: 48))
+                                    .foregroundColor(.white.opacity(0.5))
 
-                            Text("No Photos Yet")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(.white.opacity(0.8))
-
-                            Text("Share photos to see them here")
-                                .font(.system(size: 14))
-                                .foregroundColor(.white.opacity(0.6))
+                                Text("No Photos Yet")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.8))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 60)
+                        } else {
+                            LazyVGrid(columns: columns, spacing: 2) {
+                                ForEach(photoPosts) { post in
+                                    PhotoGridItem(post: post)
+                                        .onTapGesture {
+                                            onNavigateToPost?(post)
+                                        }
+                                        .contextMenu {
+                                            if isOwnProfile {
+                                                Button("Delete Post", role: .destructive) {
+                                                    postToDelete = post
+                                                    showingDeletePostAlert = true
+                                                }
+                                            }
+                                        }
+                                }
+                            }
+                            .padding(.top, 2)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 60)
-                    } else {
-                        LazyVGrid(columns: columns, spacing: 2) {
-                            ForEach(photoPosts) { post in
-                                PhotoGridItem(post: post)
-                                    .onTapGesture {
-                                        selectedPost = post
-                                    }
+
+                    case .texts:
+                        if textPosts.isEmpty {
+                            VStack(spacing: 12) {
+                                Image(systemName: "text.bubble")
+                                    .font(.system(size: 48))
+                                    .foregroundColor(.white.opacity(0.5))
+
+                                Text("No Text Posts Yet")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.8))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 60)
+                        } else {
+                            LazyVStack(spacing: 0) {
+                                ForEach(textPosts) { post in
+                                    TextPostRow(post: post)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            onNavigateToPost?(post)
+                                        }
+                                        .contextMenu {
+                                            if isOwnProfile {
+                                                Button("Delete Post", role: .destructive) {
+                                                    postToDelete = post
+                                                    showingDeletePostAlert = true
+                                                }
+                                            }
+                                        }
+
+                                    Divider()
+                                        .background(Color.white.opacity(0.15))
+                                }
                             }
                         }
-                        .padding(.top, 2)
                     }
                 }
             }
@@ -160,31 +204,39 @@ struct TabBarProfileView: View {
                 }
             }
         }
-        .navigationTitle("Profile")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             if isOwnProfile {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    HStack(spacing: 16) {
+                    HStack(spacing: 14) {
                         // Notification Bell
                         NavigationLink(destination: NotificationListView()) {
                             Image(systemName: "bell")
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.white)
                                 .overlay(alignment: .topTrailing) {
                                     if notificationService.unreadCount > 0 {
                                         Circle()
                                             .fill(.red)
-                                            .frame(width: 8, height: 8)
-                                            .offset(x: 3, y: -3)
+                                            .frame(width: 6, height: 6)
+                                            .offset(x: 2, y: -2)
                                     }
                                 }
+                        }
+
+                        // Edit Profile
+                        Button(action: { showingEditProfile = true }) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.white)
                         }
 
                         // Settings Menu
                         NavigationLink(destination: SettingsView(isPresented: $showingSettings, showingAuth: $showingAuth)) {
                             Image(systemName: "line.3.horizontal")
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.white)
                         }
                     }
@@ -195,7 +247,7 @@ struct TabBarProfileView: View {
                         showingProfileOptions = true
                     }) {
                         Image(systemName: "ellipsis")
-                            .font(.system(size: 16, weight: .medium))
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundColor(.white)
                     }
                 }
@@ -230,14 +282,23 @@ struct TabBarProfileView: View {
                 ReportView(targetType: "user", targetId: targetId)
             }
         }
-        .navigationDestination(isPresented: $showingEditProfile) {
-            ProfileEditView()
+        .sheet(isPresented: $showingEditProfile) {
+            EditProfileView()
         }
-        .navigationDestination(item: $selectedPost) { post in
-            PostDetailSheet(post: post)
-                .environmentObject(likeService)
-                // .environmentObject(commentService)
-                .environmentObject(authManager)
+        .alert("Delete Post", isPresented: $showingDeletePostAlert) {
+            Button("Cancel", role: .cancel) {
+                postToDelete = nil
+            }
+            Button("Delete", role: .destructive) {
+                if let post = postToDelete {
+                    Task {
+                        await viewModel.deletePost(post)
+                        postToDelete = nil
+                    }
+                }
+            }
+        } message: {
+            Text("Are you sure you want to delete this post?")
         }
     }
 
@@ -245,6 +306,13 @@ struct TabBarProfileView: View {
     private var photoPosts: [Post] {
         viewModel.userPosts.filter { post in
             post.imageUrl != nil || post.imageData != nil
+        }
+    }
+
+    // Filter posts to only show text-only posts
+    private var textPosts: [Post] {
+        viewModel.userPosts.filter { post in
+            post.imageUrl == nil && post.imageData == nil && !post.text.isEmpty
         }
     }
 
@@ -324,7 +392,92 @@ struct TabBarProfileView: View {
     }
 }
 
-// MARK: - Profile Header View
+// MARK: - Content Tab Enum
+enum ProfileContentTab: String, CaseIterable {
+    case photos
+    case texts
+}
+
+// MARK: - Content Tab Bar
+struct ProfileContentTabBar: View {
+    @Binding var selectedTab: ProfileContentTab
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: { selectedTab = .photos }) {
+                Image(systemName: "square.grid.2x2.fill")
+                    .font(.system(size: 18))
+                    .foregroundColor(selectedTab == .photos ? .white : .white.opacity(0.4))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            }
+
+            Button(action: { selectedTab = .texts }) {
+                Image(systemName: "text.alignleft")
+                    .font(.system(size: 18))
+                    .foregroundColor(selectedTab == .texts ? .white : .white.opacity(0.4))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            GeometryReader { geo in
+                Rectangle()
+                    .fill(Color.white)
+                    .frame(width: geo.size.width / 2, height: 1)
+                    .offset(x: selectedTab == .photos ? 0 : geo.size.width / 2)
+                    .animation(.easeInOut(duration: 0.2), value: selectedTab)
+            }
+            .frame(height: 1)
+        }
+    }
+}
+
+// MARK: - Text Post Row (Apple Music Playlist Style)
+struct TextPostRow: View {
+    let post: Post
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(post.text)
+                .font(.system(size: 15))
+                .foregroundColor(.white)
+                .lineLimit(3)
+
+            HStack(spacing: 12) {
+                if let locationName = post.locationName {
+                    HStack(spacing: 3) {
+                        Image(systemName: "location.fill")
+                            .font(.system(size: 10))
+                        Text(locationName)
+                    }
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.5))
+                }
+
+                Text(TimeFormatter.timeAgoString(from: post.createdAt))
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.4))
+
+                Spacer()
+
+                if post.likeCount > 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 10))
+                        Text("\(post.likeCount)")
+                    }
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.4))
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+    }
+}
+
+// MARK: - Profile Header View (Apple Music Style)
 struct ProfileHeaderView: View {
     let userProfile: UserProfile?
     let userId: String?
@@ -335,13 +488,45 @@ struct ProfileHeaderView: View {
     let isFollowing: Bool
     let isLoadingFollow: Bool
     @Binding var selectedUserIdForProfile: String?
-    let onEditProfile: () -> Void
     let onFollowToggle: () -> Void
 
+    private let headerHeight: CGFloat = 120
+
     var body: some View {
-        VStack(spacing: 16) {
-            HStack(alignment: .center, spacing: 16) {
-                // Profile Avatar
+        VStack(spacing: 0) {
+            // Header Image (Twitter style)
+            GeometryReader { geo in
+                let minY = geo.frame(in: .global).minY
+                let stretchHeight = max(headerHeight, headerHeight + minY)
+
+                ZStack(alignment: .bottom) {
+                    if let heroUrl = userProfile?.headerImageUrl ?? userProfile?.avatarUrl,
+                       let url = URL(string: heroUrl) {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let image):
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(width: geo.size.width, height: stretchHeight)
+                                    .clipped()
+                            case .failure, .empty:
+                                headerPlaceholder(width: geo.size.width, height: stretchHeight)
+                            @unknown default:
+                                headerPlaceholder(width: geo.size.width, height: stretchHeight)
+                            }
+                        }
+                    } else {
+                        headerPlaceholder(width: geo.size.width, height: stretchHeight)
+                    }
+                }
+                .offset(y: minY > 0 ? -minY : 0)
+                .frame(height: stretchHeight)
+            }
+            .frame(height: headerHeight)
+
+            // Avatar (overlapping header bottom, Twitter style)
+            HStack {
                 Circle()
                     .fill(MinimalDesign.Colors.secondaryBackground)
                     .frame(width: 80, height: 80)
@@ -359,96 +544,138 @@ struct ProfileHeaderView: View {
                                 }
                             } else {
                                 Text(userProfile?.displayName?.prefix(1).uppercased() ?? "?")
-                                    .font(.system(size: 32, weight: .bold))
+                                    .font(.system(size: 26, weight: .bold))
                                     .foregroundColor(.white.opacity(0.7))
                             }
                         }
                     )
+                    .overlay(
+                        Circle()
+                            .stroke(MinimalDesign.Colors.background, lineWidth: 3)
+                    )
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .offset(y: -40)
+            .padding(.bottom, -40)
 
-                // Stats
-                StatView(count: postsCount, label: "Posts")
+            // Name + @username
+            VStack(alignment: .leading, spacing: 2) {
+                if let displayName = userProfile?.displayName {
+                    Text(displayName)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                if let userid = userProfile?.userid, !userid.isEmpty {
+                    Text("@\(userid)")
+                        .font(.system(size: 13))
+                        .foregroundColor(.white.opacity(0.5))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+
+            // Bio
+            if let bio = userProfile?.bio, !bio.isEmpty {
+                Text(bio)
+                    .font(.system(size: 14))
+                    .foregroundColor(.white.opacity(0.8))
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+            }
+
+            // Stats row
+            HStack(spacing: 0) {
+                StatView(count: postsCount, label: "posts")
+                    .frame(maxWidth: .infinity)
 
                 if let profileUserId = userId ?? userProfile?.id {
                     NavigationLink(destination: FollowListView(userId: profileUserId, listType: .followers, selectedUserIdForProfile: $selectedUserIdForProfile)) {
-                        StatView(count: followersCount, label: "Followers")
+                        StatView(count: followersCount, label: "followers")
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PlainButtonStyle())
 
                     NavigationLink(destination: FollowListView(userId: profileUserId, listType: .following, selectedUserIdForProfile: $selectedUserIdForProfile)) {
-                        StatView(count: followingCount, label: "Following")
+                        StatView(count: followingCount, label: "following")
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PlainButtonStyle())
                 } else {
-                    StatView(count: followersCount, label: "Followers")
-                    StatView(count: followingCount, label: "Following")
+                    StatView(count: followersCount, label: "followers")
+                        .frame(maxWidth: .infinity)
+                    StatView(count: followingCount, label: "following")
+                        .frame(maxWidth: .infinity)
                 }
-
-                Spacer()
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
 
-            // Edit Profile or Follow Button
-            if isOwnProfile {
-                Button(action: onEditProfile) {
-                    Text("Edit Profile")
-                        .font(.system(size: 14, weight: .semibold))
+            // Follow button (only for other users)
+            VStack {
+
+                // Follow Button — Liquid Glass (only for other users)
+                if !isOwnProfile {
+                    Button(action: onFollowToggle) {
+                        HStack(spacing: 4) {
+                            if isLoadingFollow {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle())
+                                    .scaleEffect(0.7)
+                            } else {
+                                Text(isFollowing ? "Following" : "Follow")
+                                    .font(.system(size: 14, weight: .semibold))
+                            }
+                        }
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 32)
-                        .background(Color(red: 0x12 / 255.0, green: 0x12 / 255.0, blue: 0x12 / 255.0))
-                        .cornerRadius(6)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6)
-                                .stroke(Color.white.opacity(0.5), lineWidth: 1)
-                        )
-                }
-            } else {
-                Button(action: onFollowToggle) {
-                    HStack(spacing: 4) {
-                        if isLoadingFollow {
-                            ProgressView()
-                                .progressViewStyle(CircularProgressViewStyle())
-                                .scaleEffect(0.7)
-                        } else {
-                            Text(isFollowing ? "Following" : "Follow")
-                                .font(.system(size: 14, weight: .semibold))
-                        }
+                        .frame(height: 36)
                     }
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 32)
-                    .background(isFollowing ? Color(red: 0x12 / 255.0, green: 0x12 / 255.0, blue: 0x12 / 255.0) : Color(red: 0.0, green: 0.55, blue: 0.75))
-                    .cornerRadius(6)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.white.opacity(0.5), lineWidth: 1)
-                    )
-                }
-                .disabled(isLoadingFollow)
-            }
-
-            // Display Name and Bio
-            VStack(alignment: .leading, spacing: 4) {
-                if let displayName = userProfile?.displayName {
-                    Text(displayName)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
-                }
-
-                if let userid = userProfile?.userid {
-                    Text("@\(userid)")
-                        .font(.system(size: 14, weight: .regular))
-                        .foregroundColor(.white.opacity(0.6))
-                }
-
-                if let bio = userProfile?.bio, !bio.isEmpty {
-                    Text(bio)
-                        .font(.system(size: 14))
-                        .foregroundColor(.white.opacity(0.8))
-                        .lineLimit(3)
-                        .padding(.top, 4)
+                    .buttonStyle(.plain)
+                    .modifier(ProfileButtonGlassModifier())
+                    .disabled(isLoadingFollow)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 16)
+        }
+    }
+
+    private func headerPlaceholder(width: CGFloat, height: CGFloat) -> some View {
+        Rectangle()
+            .fill(
+                LinearGradient(
+                    gradient: Gradient(colors: [
+                        Color(red: 0.15, green: 0.15, blue: 0.2),
+                        Color(red: 0.08, green: 0.08, blue: 0.12)
+                    ]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .frame(width: width, height: height)
+            .overlay(
+                Image(systemName: "person.fill")
+                    .font(.system(size: 60))
+                    .foregroundColor(.white.opacity(0.15))
+            )
+    }
+}
+
+// MARK: - Profile Button Glass Modifier
+struct ProfileButtonGlassModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.interactive(), in: .capsule)
+        } else {
+            content
+                .background(.ultraThinMaterial)
+                .clipShape(Capsule())
         }
     }
 }

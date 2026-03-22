@@ -62,9 +62,8 @@ struct MainTabView: View {
             .presentationDetents([.height(120), .medium, .large], selection: $searchDetent)
             .presentationDragIndicator(.visible)
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-            .presentationBackground(.ultraThinMaterial)
             .presentationCornerRadius(20)
-            .colorScheme(.dark)
+            .scrollContentBackground(.hidden)
         }
         .onChange(of: showingSearch) { _, isShowing in
             if !isShowing && selectedTab == .search {
@@ -221,9 +220,25 @@ struct MainTabView: View {
     // MARK: - iOS 26+ Native TabView (Liquid Glass自動適用)
 
     @available(iOS 26.0, *)
+    private var tabSelection: Binding<TabType> {
+        Binding(
+            get: { selectedTab },
+            set: { newValue in
+                if isResettingTab {
+                    isResettingTab = false
+                    selectedTab = newValue
+                    return
+                }
+                selectedTab = newValue
+                handleTabSelection(newValue)
+            }
+        )
+    }
+
+    @available(iOS 26.0, *)
     private var ios26Content: some View {
         ZStack {
-            TabView(selection: $selectedTab) {
+            TabView(selection: tabSelection) {
                 Tab(value: TabType.search, role: .search) {
                     mapView
                 } label: {
@@ -247,13 +262,6 @@ struct MainTabView: View {
                 } label: {
                     Label("Profile", systemImage: "person.fill")
                 }
-            }
-            .onChange(of: selectedTab) { _, newTab in
-                if isResettingTab {
-                    isResettingTab = false
-                    return
-                }
-                handleTabSelection(newTab)
             }
             .ignoresSafeArea(.keyboard)
 
@@ -304,7 +312,15 @@ struct MainTabView: View {
                 }
 
             NavigationStack {
-                TabBarProfileView(selectedUserIdForProfile: $selectedUserIdForProfile)
+                TabBarProfileView(
+                    selectedUserIdForProfile: $selectedUserIdForProfile,
+                    onNavigateToPost: { post in
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            showingProfile = false
+                        }
+                        mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
+                    }
+                )
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarLeading) {
@@ -314,7 +330,7 @@ struct MainTabView: View {
                                 }
                             }) {
                                 Image(systemName: "chevron.left")
-                                    .font(.system(size: 16, weight: .medium))
+                                    .font(.system(size: 13, weight: .medium))
                                     .foregroundColor(MinimalDesign.Colors.primary)
                             }
                         }
@@ -347,7 +363,11 @@ struct MainTabView: View {
             if showingCreatePost { showingCreatePost = false }
             // すぐ前のタブに戻してシートだけ表示する（onChangeの再発火を防ぐ）
             isResettingTab = true
-            selectedTab = .post
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                selectedTab = .post
+            }
             searchDetent = .height(120)
             if authManager.isAuthenticated {
                 showingSearch = true
@@ -379,6 +399,12 @@ struct MainTabView: View {
         case .profile:
             SecureLogger.shared.info("Profile button tapped in tab bar")
             if showingCreatePost { showingCreatePost = false }
+            isResettingTab = true
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                selectedTab = .post
+            }
             if authManager.isAuthenticated {
                 showingProfile = true
             } else {

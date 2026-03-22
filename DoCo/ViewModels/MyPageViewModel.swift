@@ -155,6 +155,7 @@ final class MyPageViewModel: ObservableObject {
                     displayName: profile.displayName,
                     bio: profile.bio,
                     avatarUrl: profile.avatarUrl,
+                    headerImageUrl: profile.headerImageUrl,
                     homeCountry: profile.homeCountry,
                     postCount: postsCount,
                     followerCount: followersCount,
@@ -321,6 +322,7 @@ final class MyPageViewModel: ObservableObject {
                 displayName: validatedDisplayName,
                 bio: validatedBio.isEmpty ? nil : validatedBio,
                 avatarUrl: userProfile?.avatarUrl,
+                headerImageUrl: userProfile?.headerImageUrl,
                 homeCountry: userProfile?.homeCountry,
                 postCount: userProfile?.postCount,
                 followerCount: userProfile?.followerCount,
@@ -353,22 +355,34 @@ final class MyPageViewModel: ObservableObject {
 
     func deletePost(_ post: Post) async {
         do {
-            // Get Supabase client
             let client = await SupabaseManager.shared.client
+            let postIdString = post.id.uuidString.lowercased()
 
-            try await client
+            logger.info("Deleting post from DB: \(postIdString)")
+
+            let response = try await client
                 .from("posts")
                 .delete()
-                .eq("id", value: post.id.uuidString)
+                .eq("id", value: postIdString)
+                .select()
                 .execute()
 
-            await loadUserData() // Reload all data
+            let deletedCount = (try? JSONDecoder().decode([EmptyRow].self, from: response.data))?.count ?? 0
+            logger.info("Delete response: \(deletedCount) row(s) affected for post \(postIdString)")
+
+            // Immediately remove from local array and force UI update
+            let updated = userPosts.filter { $0.id != post.id }
+            objectWillChange.send()
+            userPosts = updated
+            postsCount = updated.count
 
         } catch {
             logger.error("Error deleting post: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
         }
     }
+
+    private struct EmptyRow: Decodable {}
 
     // MARK: - Avatar Update
     func updateAvatar(imageData: Data) async {
@@ -415,6 +429,7 @@ final class MyPageViewModel: ObservableObject {
                     displayName: profile.displayName,
                     bio: profile.bio,
                     avatarUrl: publicURL,
+                    headerImageUrl: profile.headerImageUrl,
                     homeCountry: profile.homeCountry,
                     postCount: profile.postCount,
                     followerCount: profile.followerCount,
@@ -428,6 +443,63 @@ final class MyPageViewModel: ObservableObject {
         } catch {
             logger.error("Failed to update avatar: \(error.localizedDescription)")
             errorMessage = "アバターの更新に失敗しました: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Header Image Update
+    func updateHeaderImage(imageData: Data) async {
+        guard let userId = currentUserId else { return }
+        isLoading = true
+        defer { isLoading = false }
+
+        do {
+            let client = await SupabaseManager.shared.client
+
+            let jpegData: Data
+            if let ui = UIImage(data: imageData), let d = ui.jpegData(compressionQuality: 0.85) {
+                jpegData = d
+            } else {
+                jpegData = imageData
+            }
+
+            let fileName = "\(userId)/header_\(UUID().uuidString).jpg"
+
+            try await client.storage
+                .from("avatars")
+                .upload(fileName, data: jpegData)
+
+            let publicURL = try client.storage
+                .from("avatars")
+                .getPublicURL(path: fileName)
+                .absoluteString
+
+            try await client
+                .from("profiles")
+                .update(["header_image_url": AnyJSON.string(publicURL)])
+                .eq("id", value: userId)
+                .execute()
+
+            if var profile = userProfile {
+                profile = UserProfile(
+                    id: profile.id,
+                    userid: profile.userid,
+                    displayName: profile.displayName,
+                    bio: profile.bio,
+                    avatarUrl: profile.avatarUrl,
+                    headerImageUrl: publicURL,
+                    homeCountry: profile.homeCountry,
+                    postCount: profile.postCount,
+                    followerCount: profile.followerCount,
+                    followingCount: profile.followingCount
+                )
+                userProfile = profile
+            } else {
+                await loadUserData()
+            }
+
+        } catch {
+            logger.error("Failed to update header image: \(error.localizedDescription)")
+            errorMessage = "ヘッダー画像の更新に失敗しました: \(error.localizedDescription)"
         }
     }
 

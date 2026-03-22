@@ -104,9 +104,7 @@ struct SearchPopupView: View {
             }
         }
         .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                isSearchFieldFocused = true
-            }
+            // 自動フォーカスしない（キーボードでシートが全画面展開されるのを防ぐ）
         }
     }
 }

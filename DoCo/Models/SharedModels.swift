@@ -9,6 +9,7 @@ struct UserProfile: Identifiable, Codable, Equatable, @unchecked Sendable {
     let displayName: String?
     let bio: String?
     let avatarUrl: String?
+    let headerImageUrl: String?
     let homeCountry: String?
     let postCount: Int?
     let followerCount: Int?
@@ -20,6 +21,7 @@ struct UserProfile: Identifiable, Codable, Equatable, @unchecked Sendable {
         case displayName = "display_name"
         case bio
         case avatarUrl = "avatar_url"
+        case headerImageUrl = "header_image_url"
         case homeCountry = "home_country"
         case postCount = "post_count"
         case followerCount = "follower_count"

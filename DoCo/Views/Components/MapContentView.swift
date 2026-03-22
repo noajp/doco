@@ -122,16 +122,26 @@ struct MapContentView: View {
             .environmentObject(LikeService.shared)
             // .environmentObject(CommentService.shared)
 
-        case .thumbnail:
-            // Photo posts as thumbnails, text posts as dots
+        case .thumbnailLarge:
+            // Photo posts as large thumbnails (70px), text posts as dots
             if mapManager.hasImageContent(post) {
-                PostThumbnailView(post: post) {
-                    // Zoom to post location on tap
+                PostThumbnailView(post: post, size: 70) {
                     mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
                 }
             } else {
                 PostDotView(post: post) {
-                    // Zoom to post location on tap
+                    mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
+                }
+            }
+
+        case .thumbnailSmall:
+            // Photo posts as small thumbnails (50px), text posts as dots
+            if mapManager.hasImageContent(post) {
+                PostThumbnailView(post: post, size: 50) {
+                    mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
+                }
+            } else {
+                PostDotView(post: post) {
                     mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
                 }
             }

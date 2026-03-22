@@ -18,10 +18,16 @@ import CoreLocation
 
 struct PostThumbnailView: View {
     let post: Post
+    let thumbnailSize: CGFloat
     let onTap: () -> Void
 
-    private let thumbnailSize: CGFloat = 44
     private let cornerRadius: CGFloat = 8
+
+    init(post: Post, size: CGFloat = 60, onTap: @escaping () -> Void) {
+        self.post = post
+        self.thumbnailSize = size
+        self.onTap = onTap
+    }
 
     //###########################################################################
     // MARK: - Body
