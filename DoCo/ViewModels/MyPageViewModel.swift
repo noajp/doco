@@ -159,7 +159,8 @@ final class MyPageViewModel: ObservableObject {
                     homeCountry: profile.homeCountry,
                     postCount: postsCount,
                     followerCount: followersCount,
-                    followingCount: followingCount
+                    followingCount: followingCount,
+                    isPrivate: profile.isPrivate
                 )
                 userProfile = profile
             }
@@ -326,7 +327,8 @@ final class MyPageViewModel: ObservableObject {
                 homeCountry: userProfile?.homeCountry,
                 postCount: userProfile?.postCount,
                 followerCount: userProfile?.followerCount,
-                followingCount: userProfile?.followingCount
+                followingCount: userProfile?.followingCount,
+                isPrivate: userProfile?.isPrivate
             )
 
             let updateDict: [String: AnyJSON] = [
@@ -433,7 +435,8 @@ final class MyPageViewModel: ObservableObject {
                     homeCountry: profile.homeCountry,
                     postCount: profile.postCount,
                     followerCount: profile.followerCount,
-                    followingCount: profile.followingCount
+                    followingCount: profile.followingCount,
+                    isPrivate: profile.isPrivate
                 )
                 userProfile = profile
             } else {
@@ -490,7 +493,8 @@ final class MyPageViewModel: ObservableObject {
                     homeCountry: profile.homeCountry,
                     postCount: profile.postCount,
                     followerCount: profile.followerCount,
-                    followingCount: profile.followingCount
+                    followingCount: profile.followingCount,
+                    isPrivate: profile.isPrivate
                 )
                 userProfile = profile
             } else {
@@ -504,6 +508,12 @@ final class MyPageViewModel: ObservableObject {
     }
 
     // MARK: - Follow/Unfollow
+
+    /// Refresh follower/following counts from DB
+    func refreshCounts(userId: String) async {
+        followersCount = await SupabaseService.shared.getFollowerCount(userId: userId)
+        followingCount = await SupabaseService.shared.getFollowingCount(userId: userId)
+    }
 
     /// Check if current user is following a specific user
     func isFollowing(userId: String) async -> Bool {

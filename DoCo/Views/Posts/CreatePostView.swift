@@ -54,7 +54,7 @@ struct CreatePostView: View {
                             VStack(spacing: 0) {
                                 postCreationView
                             }
-                            .frame(width: 320, height: viewModel.selectedImageData != nil ? 450 : 250)
+                            .frame(width: 320, height: viewModel.selectedImageData != nil ? 420 : 250)
                             .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 10))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10)
@@ -195,7 +195,7 @@ struct CreatePostView: View {
         let screenHeight = await UIScreen.main.bounds.height
 
         // カードの高さ（画像あり: 420, なし: 250）+ 三角の高さ（25）
-        let cardHeight: CGFloat = viewModel.selectedImageData != nil ? 450 : 250
+        let cardHeight: CGFloat = viewModel.selectedImageData != nil ? 420 : 250
         let tailHeight: CGFloat = 25
 
         // カードの位置は画面の中央やや下（y: screenHeight / 1.8）
@@ -261,34 +261,30 @@ struct CreatePostView: View {
 
     private var postActionButton: some View {
         Button(action: {
-            logger.info("POST button pressed")
-            logger.info("Post validation - hasImage=\(viewModel.selectedImageData != nil), textLength=\(viewModel.postText.count)")
+            print("🟢 POST BUTTON TAPPED")
+            print("🟢 hasImage=\(viewModel.selectedImageData != nil), textLength=\(viewModel.postText.count), weightedCount=\(viewModel.weightedCharacterCount)")
 
             // 画像がある場合はテキストなしでもOK
             let hasValidContent = viewModel.selectedImageData != nil || (!viewModel.postText.isEmpty && viewModel.weightedCharacterCount <= 60)
             guard hasValidContent else {
-                logger.warning("POST validation failed - no valid content")
+                print("🔴 POST validation failed - no valid content")
                 return
             }
+            print("🟢 Validation passed, calling createPost()")
             createPost()
         }) {
             Text("POST")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(viewModel.isLoadingLocation ? .gray : .black)
+                .foregroundColor(.black)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
         }
-        .background(
-            Group {
-                if viewModel.isLoadingLocation {
-                    Color.gray.opacity(0.3)
-                } else {
-                    simpleWhiteBackground
-                }
-            }
-        )
+        .background(simpleWhiteBackground)
         .clipShape(Capsule())
-        .disabled(viewModel.isLoadingLocation)
+        .disabled(false)
+        .onTapGesture {
+            print("🟡 POST onTapGesture fired (this means tap IS reaching the view)")
+        }
     }
 
     private var simpleWhiteBackground: some View {
@@ -334,7 +330,7 @@ struct CreatePostView: View {
                         Image(uiImage: uiImage)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
-                            .frame(width: 290, height: 218) // 4:3のアスペクト比で横長に
+                            .frame(width: 270, height: 200) // 4:3のアスペクト比で横長に
                             .clipShape(RoundedRectangle(cornerRadius: 8))
 
                         // 削除ボタン
@@ -725,7 +721,7 @@ struct CreatePostView: View {
     //###########################################################################
 
     private func createPost() {
-        logger.info("Starting post creation")
+        print("🟢 createPost() called")
 
         // Capture values before closing UI
         let text = viewModel.postText
@@ -750,9 +746,9 @@ struct CreatePostView: View {
                     locationName: locationName,
                     isAnonymous: privacy == .anonymous
                 )
-                logger.info("Post created successfully with location: \(locationName ?? "none")")
+                print("🟢 Post created successfully")
             } catch {
-                logger.error("Failed to create post: \(error.localizedDescription)")
+                print("🔴 Failed to create post: \(error.localizedDescription)")
             }
         }
     }

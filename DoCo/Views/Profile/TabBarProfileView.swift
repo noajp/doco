@@ -384,8 +384,9 @@ struct TabBarProfileView: View {
         let success = await followManager.toggleFollow(userId: targetUserId)
 
         if success {
-            // Re-check follow status to ensure UI is in sync
             isFollowing = await followManager.isFollowing(userId: targetUserId)
+            // Refresh follower/following counts from DB
+            await viewModel.refreshCounts(userId: targetUserId)
         }
 
         isLoadingFollow = false
@@ -562,9 +563,16 @@ struct ProfileHeaderView: View {
             // Name + @username
             VStack(alignment: .leading, spacing: 2) {
                 if let displayName = userProfile?.displayName {
-                    Text(displayName)
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white)
+                    HStack(spacing: 4) {
+                        Text(displayName)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(.white)
+                        if userProfile?.isPrivate == true {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 12))
+                                .foregroundColor(.white.opacity(0.6))
+                        }
+                    }
                 }
                 if let userid = userProfile?.userid, !userid.isEmpty {
                     Text("@\(userid)")
@@ -630,12 +638,19 @@ struct ProfileHeaderView: View {
                                     .font(.system(size: 14, weight: .semibold))
                             }
                         }
-                        .foregroundColor(.white)
+                        .foregroundColor(isFollowing ? .white : .black)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(isFollowing ? Color.black : Color.white)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .stroke(isFollowing ? Color.white.opacity(0.3) : Color.clear, lineWidth: 1)
+                                )
+                        )
                     }
                     .buttonStyle(.plain)
-                    .modifier(ProfileButtonGlassModifier())
                     .disabled(isLoadingFollow)
                 }
             }

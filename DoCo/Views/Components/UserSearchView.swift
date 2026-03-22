@@ -226,7 +226,8 @@ struct UserSearchView: View {
                 homeCountry: "US",
                 postCount: 45,
                 followerCount: 150,
-                followingCount: 200
+                followingCount: 200,
+                isPrivate: false
             ),
             UserProfile(
                 id: "user2",
@@ -238,7 +239,8 @@ struct UserSearchView: View {
                 homeCountry: "GB",
                 postCount: 67,
                 followerCount: 300,
-                followingCount: 180
+                followingCount: 180,
+                isPrivate: false
             )
         ]
 

@@ -14,6 +14,7 @@ struct UserProfile: Identifiable, Codable, Equatable, @unchecked Sendable {
     let postCount: Int?
     let followerCount: Int?
     let followingCount: Int?
+    let isPrivate: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -26,6 +27,7 @@ struct UserProfile: Identifiable, Codable, Equatable, @unchecked Sendable {
         case postCount = "post_count"
         case followerCount = "follower_count"
         case followingCount = "following_count"
+        case isPrivate = "is_private"
     }
 }
 

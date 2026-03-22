@@ -33,6 +33,50 @@ class PostService: ObservableObject {
         supabaseClient = SupabaseManager.shared.syncClient
     }
 
+    /// Filter out posts from private accounts that the current user doesn't follow
+    private func filterPrivateAccountPosts(_ posts: [Post], privateUserIds: Set<String>) async -> [Post] {
+        guard let currentUserId = AuthManager.shared.currentUser?.id else { return posts }
+        let currentUserIdLower = currentUserId.lowercased()
+
+        // If no private users, no filtering needed
+        guard !privateUserIds.isEmpty else { return posts }
+
+        // Only fetch following IDs if there are private users that aren't us
+        let nonSelfPrivateIds = privateUserIds.filter { $0 != currentUserIdLower }
+        guard !nonSelfPrivateIds.isEmpty else { return posts }
+
+        let followingIds = await getFollowingIds(userId: currentUserId)
+
+        return posts.filter { post in
+            // Anonymous posts: use userId from post model which is "anonymous" — always allow
+            if post.isAnonymous { return true }
+            let authorIdLower = post.authorId.lowercased()
+            // Allow own posts
+            if authorIdLower == currentUserIdLower { return true }
+            // If author is not private, allow
+            if !privateUserIds.contains(authorIdLower) { return true }
+            // If author is private, only allow if following
+            return followingIds.contains(authorIdLower)
+        }
+    }
+
+    private func getFollowingIds(userId: String) async -> Set<String> {
+        do {
+            let response = try await supabaseClient
+                .from("follows")
+                .select("following_id")
+                .eq("follower_id", value: userId.lowercased())
+                .execute()
+
+            struct FollowRow: Decodable { let following_id: String }
+            let rows = try JSONDecoder().decode([FollowRow].self, from: response.data)
+            return Set(rows.map { $0.following_id.lowercased() })
+        } catch {
+            secureLogger.error("Failed to fetch following ids: \(error.localizedDescription)")
+            return []
+        }
+    }
+
     //###########################################################################
     // MARK: - Fetch Operations
     // Function: fetchUserPosts
@@ -49,7 +93,7 @@ class PostService: ObservableObject {
                 return []
             }
 
-            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,like_count,profiles!inner(display_name,avatar_url,userid)"
+            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,like_count,profiles!inner(display_name,avatar_url,userid,is_private)"
 
             let response = try await supabaseClient
                 .from("posts")
@@ -80,10 +124,24 @@ class PostService: ObservableObject {
                     let display_name: String?
                     let avatar_url: String?
                     let userid: String?
+                    let is_private: Bool?
                 }
             }
 
             let postsWithProfiles = try decoder.decode([PostWithProfile].self, from: response.data)
+
+            // Check if this user's account is private
+            let currentUserId = AuthManager.shared.currentUser?.id ?? ""
+            let isTargetPrivate = postsWithProfiles.first?.profiles?.is_private == true
+            let isOwnProfile = userId.lowercased() == currentUserId.lowercased()
+
+            if isTargetPrivate && !isOwnProfile {
+                let followingIds = await getFollowingIds(userId: currentUserId)
+                if !followingIds.contains(userId.lowercased()) {
+                    secureLogger.info("User \(userId) is private and not followed, returning empty")
+                    return []
+                }
+            }
 
             let posts = postsWithProfiles.map { dbPost in
                 let name: String
@@ -165,7 +223,7 @@ class PostService: ObservableObject {
                 limit = 5000
             }
 
-            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,like_count,profiles!inner(display_name,avatar_url,userid)"
+            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,like_count,profiles!inner(display_name,avatar_url,userid,is_private)"
 
             let response = try await supabaseClient
                 .from("posts")
@@ -201,12 +259,21 @@ class PostService: ObservableObject {
                     let display_name: String?
                     let avatar_url: String?
                     let userid: String?
+                    let is_private: Bool?
                 }
             }
 
             let postsWithProfiles = try decoder.decode([PostWithProfile].self, from: response.data)
 
-            self.posts = postsWithProfiles.map { dbPost in
+            // Collect private user IDs
+            var privateUserIds = Set<String>()
+            for dbPost in postsWithProfiles {
+                if dbPost.profiles?.is_private == true {
+                    privateUserIds.insert(dbPost.user_id.uuidString.lowercased())
+                }
+            }
+
+            let allPosts = postsWithProfiles.map { dbPost -> Post in
                 let name: String
                 let avatar: String?
                 let userid: String?
@@ -241,6 +308,9 @@ class PostService: ObservableObject {
                     authorAvatarUrl: avatar
                 )
             }
+
+            // Filter out private account posts from non-followed users
+            self.posts = await filterPrivateAccountPosts(allPosts, privateUserIds: privateUserIds)
         } catch {
             if Task.isCancelled {
                 secureLogger.info("fetchPostsInBounds cancelled")
@@ -292,7 +362,14 @@ class PostService: ObservableObject {
                 decoder.dateDecodingStrategy = .iso8601
                 let dbPosts = try decoder.decode([DatabasePost].self, from: response.data)
 
-                self.posts = dbPosts.map { dbPost in
+                var privateUserIds = Set<String>()
+                for dbPost in dbPosts {
+                    if dbPost.profiles?.is_private == true {
+                        privateUserIds.insert(dbPost.user_id.uuidString.lowercased())
+                    }
+                }
+
+                let allPosts = dbPosts.map { dbPost -> Post in
                     let name: String
                     let avatar: String?
                     let userid: String?
@@ -331,6 +408,8 @@ class PostService: ObservableObject {
                         authorAvatarUrl: avatar
                     )
                 }
+
+                self.posts = await filterPrivateAccountPosts(allPosts, privateUserIds: privateUserIds)
 
                 secureLogger.info("Successfully fetched \(posts.count) posts (attempt #\(attempt))")
                 return
@@ -377,9 +456,18 @@ class PostService: ObservableObject {
         secureLogger.info("Creating post using direct insert")
 
         do {
-            // Get userId from current session
-            let session = try await supabaseClient.auth.session
-            let currentUserId = session.user.id
+            // Get userId from session, fallback to AuthManager for DEBUG mode
+            let currentUserId: UUID
+            if let session = try? await supabaseClient.auth.session {
+                currentUserId = session.user.id
+            } else if let authId = AuthManager.shared.currentUser?.id,
+                      let uuid = UUID(uuidString: authId) {
+                currentUserId = uuid
+            } else {
+                secureLogger.error("No authenticated user for post creation")
+                self.error = "認証エラー：再度ログインしてください"
+                return false
+            }
 
             var imageUrl: String? = nil
             if let imageData = imageData {

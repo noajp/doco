@@ -6,9 +6,13 @@
 
 import SwiftUI
 import CoreLocation
+import Supabase
 
 struct PrivacySettingsView: View {
     @State private var locationAuthStatus: CLAuthorizationStatus = CLLocationManager().authorizationStatus
+    @State private var isPrivateAccount = false
+    @State private var isLoadingPrivacy = true
+    @EnvironmentObject var authManager: AuthManager
 
     var body: some View {
         ZStack {
@@ -17,6 +21,35 @@ struct PrivacySettingsView: View {
 
             ScrollView {
                 VStack(spacing: 24) {
+                    // Account Privacy Section
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Account")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(MinimalDesign.Colors.secondary)
+
+                        VStack(alignment: .leading, spacing: 12) {
+                            Toggle(isOn: $isPrivateAccount) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Private Account")
+                                        .font(.system(size: 16))
+                                        .foregroundColor(MinimalDesign.Colors.primary)
+                                    Text("Only your followers can see your posts")
+                                        .font(.system(size: 13))
+                                        .foregroundColor(MinimalDesign.Colors.secondary)
+                                }
+                            }
+                            .tint(MinimalDesign.Colors.accent)
+                            .disabled(isLoadingPrivacy)
+                            .onChange(of: isPrivateAccount) { _, newValue in
+                                Task { await updatePrivacy(newValue) }
+                            }
+                        }
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 16)
+                        .background(Color.white.opacity(0.05))
+                        .cornerRadius(12)
+                    }
+
                     // Location Privacy Section
                     VStack(alignment: .leading, spacing: 16) {
                         Text(LocalizedStrings.locationSectionTitle)
@@ -73,6 +106,7 @@ struct PrivacySettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             locationAuthStatus = CLLocationManager.authorizationStatus()
+            Task { await loadPrivacy() }
         }
     }
 
@@ -86,6 +120,43 @@ struct PrivacySettingsView: View {
 
     private var localizedStatusDisabled: String {
         Locale.current.language.languageCode?.identifier == "ja" ? "無効" : "Disabled"
+    }
+
+    private func loadPrivacy() async {
+        guard let userId = authManager.currentUser?.id else {
+            isLoadingPrivacy = false
+            return
+        }
+        do {
+            let response = try await SupabaseManager.shared.client
+                .from("profiles")
+                .select("is_private")
+                .eq("id", value: userId)
+                .single()
+                .execute()
+
+            struct PrivacyResult: Decodable { let is_private: Bool? }
+            let result = try JSONDecoder().decode(PrivacyResult.self, from: response.data)
+            isPrivateAccount = result.is_private ?? false
+        } catch {
+            SecureLogger.shared.error("Failed to load privacy setting: \(error.localizedDescription)")
+        }
+        isLoadingPrivacy = false
+    }
+
+    private func updatePrivacy(_ isPrivate: Bool) async {
+        guard let userId = authManager.currentUser?.id else { return }
+        do {
+            _ = try await SupabaseManager.shared.client
+                .from("profiles")
+                .update(["is_private": isPrivate])
+                .eq("id", value: userId)
+                .execute()
+            SecureLogger.shared.info("Privacy updated: is_private=\(isPrivate)")
+        } catch {
+            SecureLogger.shared.error("Failed to update privacy: \(error.localizedDescription)")
+            isPrivateAccount = !isPrivate
+        }
     }
 }
 

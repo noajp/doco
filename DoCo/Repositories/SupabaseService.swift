@@ -153,6 +153,19 @@ class SupabaseService: ObservableObject {
                 .insert(followData)
                 .execute()
 
+            // Create follow notification for the target user
+            let notificationData: [String: String] = [
+                "id": UUID().uuidString.lowercased(),
+                "recipient_id": followingUUID.uuidString.lowercased(),
+                "actor_id": currentUserId.uuidString.lowercased(),
+                "type": "follow",
+                "created_at": ISO8601DateFormatter().string(from: Date())
+            ]
+            _ = try? await supabaseClient
+                .from("notifications")
+                .insert(notificationData)
+                .execute()
+
             secureLogger.info("Successfully followed user \(userId)")
             return true
 
@@ -615,6 +628,7 @@ struct DatabaseProfile: Codable {
     let display_name: String?
     let avatar_url: String?
     let userid: String?
+    let is_private: Bool?
 }
 
 struct DatabaseLike: Codable {

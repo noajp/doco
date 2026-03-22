@@ -176,14 +176,14 @@ struct FollowUserRow: View {
                                 .font(.system(size: 14, weight: .semibold))
                         }
                     }
-                    .foregroundColor(MinimalDesign.Colors.text)
+                    .foregroundColor(isFollowing ? .white : .black)
                     .frame(width: 90, height: 28)
                     .background(
                         RoundedRectangle(cornerRadius: MinimalDesign.Radius.sm)
-                            .fill(isFollowing ? Color.clear : MinimalDesign.Colors.accent)
+                            .fill(isFollowing ? Color.black : Color.white)
                             .overlay(
                                 RoundedRectangle(cornerRadius: MinimalDesign.Radius.sm)
-                                    .stroke(isFollowing ? MinimalDesign.Colors.border : Color.clear, lineWidth: 1)
+                                    .stroke(isFollowing ? Color.white.opacity(0.3) : Color.clear, lineWidth: 1)
                             )
                     )
                 }

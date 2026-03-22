@@ -38,16 +38,19 @@ struct PostDotView: View {
     //###########################################################################
 
     var body: some View {
-        GlassEffectContainer {
-            GlassCircleButton(
-                id: "post-dot-\(post.id.uuidString.prefix(8))",
-                size: dotSize,
-                action: onTap
-            ) {
-                // Empty - just glass circle
-                Color.clear
+        Button(action: onTap) {
+            ZStack {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: dotSize, height: dotSize)
+                    .shadow(color: .black.opacity(0.2), radius: 3, x: 0, y: 1)
+
+                Image(systemName: "message")
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundColor(.black.opacity(0.7))
             }
         }
+        .buttonStyle(PlainButtonStyle())
     }
 }
 

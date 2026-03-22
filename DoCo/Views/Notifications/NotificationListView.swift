@@ -89,18 +89,30 @@ struct NotificationListView: View {
 // MARK: - Notification Row
 struct NotificationRowView: View {
     let notification: AppNotification
+    @EnvironmentObject var followManager: FollowManager
+    @State private var isFollowing = false
+    @State private var isLoading = false
+    @State private var hasChecked = false
+
+    private var isFollowNotification: Bool {
+        notification.type == .follow
+    }
 
     var body: some View {
         HStack(spacing: 12) {
             // Avatar
-            Circle()
-                .fill(Color.white.opacity(0.15))
-                .frame(width: 50, height: 50)
-                .overlay(
-                    Image(systemName: notification.iconName)
-                        .font(.system(size: 20))
-                        .foregroundColor(.white)
-                )
+            if let avatarUrl = notification.actorAvatarUrl,
+               let url = URL(string: avatarUrl) {
+                AsyncImage(url: url) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    avatarPlaceholder
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(Circle())
+            } else {
+                avatarPlaceholder
+            }
 
             // Content
             VStack(alignment: .leading, spacing: 4) {
@@ -115,10 +127,65 @@ struct NotificationRowView: View {
             }
 
             Spacer()
+
+            // Follow back button for follow notifications
+            if isFollowNotification {
+                Button(action: { toggleFollow() }) {
+                    if isLoading {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                            .scaleEffect(0.7)
+                            .frame(width: 90, height: 28)
+                    } else {
+                        Text(isFollowing ? "Following" : "Follow")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(isFollowing ? .white : .black)
+                            .frame(width: 90, height: 28)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(isFollowing ? Color.black : Color.white)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6)
+                                            .stroke(isFollowing ? Color.white.opacity(0.3) : Color.clear, lineWidth: 1)
+                                    )
+                            )
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(isLoading)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(notification.isRead ? Color.clear : Color.white.opacity(0.05))
+        .onAppear {
+            if isFollowNotification && !hasChecked {
+                hasChecked = true
+                Task {
+                    isFollowing = await followManager.isFollowing(userId: notification.actorId)
+                }
+            }
+        }
+    }
+
+    private var avatarPlaceholder: some View {
+        Circle()
+            .fill(Color.white.opacity(0.15))
+            .frame(width: 44, height: 44)
+            .overlay(
+                Image(systemName: notification.iconName)
+                    .font(.system(size: 18))
+                    .foregroundColor(.white)
+            )
+    }
+
+    private func toggleFollow() {
+        isLoading = true
+        Task {
+            _ = await followManager.toggleFollow(userId: notification.actorId)
+            isFollowing = await followManager.isFollowing(userId: notification.actorId)
+            isLoading = false
+        }
     }
 }
 
