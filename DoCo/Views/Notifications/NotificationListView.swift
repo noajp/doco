@@ -1,6 +1,6 @@
 //======================================================================
 // MARK: - NotificationListView.swift
-// Purpose: Display notifications (likes, comments, follows)
+// Purpose: Display notifications (follows)
 // Path: DoCo/Views/Notifications/NotificationListView.swift
 //======================================================================
 
@@ -42,7 +42,7 @@ struct NotificationListView: View {
                         .fontWeight(.medium)
                         .foregroundColor(.white)
 
-                    Text("When someone likes, comments, or follows you, you'll see it here.")
+                    Text("When someone follows you, you'll see it here.")
                         .font(.body)
                         .foregroundColor(.white.opacity(0.7))
                         .multilineTextAlignment(.center)
@@ -52,6 +52,35 @@ struct NotificationListView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
+                        // フォローリクエスト（非公開アカウントの場合のみ表示）
+                        if viewModel.hasPendingRequests {
+                            NavigationLink(destination: FollowRequestsView()) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "person.badge.clock")
+                                        .font(.system(size: 20))
+                                        .foregroundColor(.white)
+                                        .frame(width: 44, height: 44)
+                                        .background(Color.blue.opacity(0.3))
+                                        .clipShape(Circle())
+
+                                    Text("Follow Requests")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundColor(.white)
+
+                                    Spacer()
+
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 14))
+                                        .foregroundColor(.white.opacity(0.4))
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                            }
+
+                            Divider()
+                                .background(Color.white.opacity(0.2))
+                        }
+
                         ForEach(viewModel.notifications) { notification in
                             NotificationRowView(notification: notification)
 
@@ -93,38 +122,45 @@ struct NotificationRowView: View {
     @State private var isFollowing = false
     @State private var isLoading = false
     @State private var hasChecked = false
+    @State private var showingProfile = false
 
     private var isFollowNotification: Bool {
-        notification.type == .follow
+        notification.type == .follow || notification.type == .follow_request || notification.type == .follow_accepted
     }
 
     var body: some View {
         HStack(spacing: 12) {
-            // Avatar
-            if let avatarUrl = notification.actorAvatarUrl,
-               let url = URL(string: avatarUrl) {
-                AsyncImage(url: url) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
+            // Avatar (tappable → profile)
+            Button(action: { showingProfile = true }) {
+                if let avatarUrl = notification.actorAvatarUrl,
+                   let url = URL(string: avatarUrl) {
+                    AsyncImage(url: url) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        avatarPlaceholder
+                    }
+                    .frame(width: 44, height: 44)
+                    .clipShape(Circle())
+                } else {
                     avatarPlaceholder
                 }
-                .frame(width: 44, height: 44)
-                .clipShape(Circle())
-            } else {
-                avatarPlaceholder
             }
+            .buttonStyle(PlainButtonStyle())
 
-            // Content
-            VStack(alignment: .leading, spacing: 4) {
-                Text(notification.message)
-                    .font(.system(size: 15))
-                    .foregroundColor(.white)
-                    .lineLimit(2)
+            // Content (tappable → profile)
+            Button(action: { showingProfile = true }) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(notification.message)
+                        .font(.system(size: 15))
+                        .foregroundColor(.white)
+                        .lineLimit(2)
 
-                Text(notification.timeAgo)
-                    .font(.system(size: 13))
-                    .foregroundColor(.white.opacity(0.6))
+                    Text(notification.timeAgo)
+                        .font(.system(size: 13))
+                        .foregroundColor(.white.opacity(0.6))
+                }
             }
+            .buttonStyle(PlainButtonStyle())
 
             Spacer()
 
@@ -157,6 +193,13 @@ struct NotificationRowView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        .fullScreenCover(isPresented: $showingProfile) {
+            UserProfileView(
+                userName: notification.actorName,
+                userId: notification.actorId,
+                isPresented: $showingProfile
+            )
+        }
         .background(notification.isRead ? Color.clear : Color.white.opacity(0.05))
         .onAppear {
             if isFollowNotification && !hasChecked {
@@ -204,21 +247,23 @@ struct AppNotification: Identifiable {
         switch type {
         case .follow:
             return "\(actorName) started following you"
-        case .like:
-            return "\(actorName) liked your post"
-        case .comment:
-            return "\(actorName) commented on your post"
+        case .follow_request:
+            return "\(actorName) requested to follow you"
+        case .follow_accepted:
+            return "\(actorName) accepted your follow request"
+        case .like, .comment:
+            return "\(actorName) interacted with your post"
         }
     }
 
     var iconName: String {
         switch type {
-        case .follow:
+        case .follow, .follow_accepted:
             return "person.fill.badge.plus"
-        case .like:
-            return "heart.fill"
-        case .comment:
-            return "bubble.right.fill"
+        case .follow_request:
+            return "person.badge.clock"
+        case .like, .comment:
+            return "bell.fill"
         }
     }
 
@@ -231,6 +276,8 @@ struct AppNotification: Identifiable {
 
 enum NotificationType: String, Codable {
     case follow
+    case follow_request
+    case follow_accepted
     case like
     case comment
 }
@@ -241,6 +288,7 @@ class NotificationViewModel: ObservableObject {
     @Published var notifications: [AppNotification] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
+    @Published var hasPendingRequests = false
 
     func loadNotifications() async {
         isLoading = true
@@ -248,6 +296,10 @@ class NotificationViewModel: ObservableObject {
 
         // Load from Supabase
         notifications = await SupabaseService.shared.getNotifications()
+
+        // Check for pending follow requests
+        let pendingRequests = await SupabaseService.shared.getPendingFollowRequests()
+        hasPendingRequests = !pendingRequests.isEmpty
 
         isLoading = false
     }

@@ -91,11 +91,12 @@ class BlockService: ObservableObject {
     func blockUser(userId: String) async -> Bool {
         do {
             let session = try await supabase.auth.session
-            let currentUserId = session.user.id.uuidString
+            let currentUserId = session.user.id.uuidString.lowercased()
+            let blockedId = userId.lowercased()
 
             let blockData: [String: AnyJSON] = [
                 "blocker_id": .string(currentUserId),
-                "blocked_id": .string(userId)
+                "blocked_id": .string(blockedId)
             ]
 
             try await supabase
@@ -104,15 +105,28 @@ class BlockService: ObservableObject {
                 .execute()
 
             // Update local cache
-            blockedUserIds.insert(userId)
+            blockedUserIds.insert(blockedId)
 
             // Auto-unfollow in both directions
-            await autoUnfollow(currentUserId: currentUserId, blockedUserId: userId)
+            await autoUnfollow(currentUserId: currentUserId, blockedUserId: blockedId)
 
             // Remove blocked user's posts from PostService cache
             PostService.shared.posts.removeAll { $0.authorId.lowercased() == userId.lowercased() }
 
-            logger.info("User blocked: \(userId)")
+            // モデレーション用: ブロックイベントをreportsテーブルに自動記録（開発者に通知）
+            let moderationReport: [String: AnyJSON] = [
+                "reporter_id": .string(currentUserId),
+                "target_type": .string("user"),
+                "target_id": .string(userId),
+                "reason": .string("user_blocked"),
+                "description": .string("User was blocked. Content automatically removed from blocker's feed.")
+            ]
+            try? await supabase
+                .from("reports")
+                .insert(moderationReport)
+                .execute()
+
+            logger.info("User blocked and moderation log created")
             return true
 
         } catch {
@@ -175,37 +189,50 @@ class BlockService: ObservableObject {
             let session = try await supabase.auth.session
             let userId = session.user.id.uuidString
 
-            let result = try await supabase
+            // Step 1: Get blocked user IDs
+            let blockResult = try await supabase
                 .from("user_blocks")
-                .select("id, blocked_id, created_at, profiles:blocked_id(display_name, avatar_url)")
+                .select("id, blocked_id, created_at")
                 .eq("blocker_id", value: userId)
                 .order("created_at", ascending: false)
                 .execute()
 
-            struct BlockWithProfile: Decodable {
+            struct BlockRecord: Decodable {
                 let id: String
                 let blocked_id: String
                 let created_at: String
-                let profiles: ProfileInfo?
-
-                struct ProfileInfo: Decodable {
-                    let display_name: String?
-                    let avatar_url: String?
-                }
             }
 
-            let decoder = JSONDecoder()
-            let records = try decoder.decode([BlockWithProfile].self, from: result.data)
+            let records = try JSONDecoder().decode([BlockRecord].self, from: blockResult.data)
+            guard !records.isEmpty else { return [] }
+
+            // Step 2: Fetch profiles for blocked users
+            let blockedIds = records.map { $0.blocked_id }
+            let profileResult = try await supabase
+                .from("profiles")
+                .select("id, display_name, avatar_url")
+                .in("id", values: blockedIds)
+                .execute()
+
+            struct ProfileInfo: Decodable {
+                let id: String
+                let display_name: String?
+                let avatar_url: String?
+            }
+
+            let profiles = (try? JSONDecoder().decode([ProfileInfo].self, from: profileResult.data)) ?? []
+            let profileMap = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
 
             let dateFormatter = ISO8601DateFormatter()
             dateFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
 
             return records.map { record in
-                BlockedUserInfo(
+                let profile = profileMap[record.blocked_id]
+                return BlockedUserInfo(
                     id: record.id,
                     userId: record.blocked_id,
-                    displayName: record.profiles?.display_name ?? "Unknown User",
-                    avatarUrl: record.profiles?.avatar_url,
+                    displayName: profile?.display_name ?? "Unknown User",
+                    avatarUrl: profile?.avatar_url,
                     blockedAt: dateFormatter.date(from: record.created_at) ?? Date()
                 )
             }
@@ -224,21 +251,24 @@ class BlockService: ObservableObject {
     //###########################################################################
 
     private func autoUnfollow(currentUserId: String, blockedUserId: String) async {
+        let currentId = currentUserId.lowercased()
+        let blockedId = blockedUserId.lowercased()
+
         do {
             // Remove current user following blocked user
             try await supabase
                 .from("follows")
                 .delete()
-                .eq("follower_id", value: currentUserId)
-                .eq("following_id", value: blockedUserId)
+                .eq("follower_id", value: currentId)
+                .eq("following_id", value: blockedId)
                 .execute()
 
             // Remove blocked user following current user
             try await supabase
                 .from("follows")
                 .delete()
-                .eq("follower_id", value: blockedUserId)
-                .eq("following_id", value: currentUserId)
+                .eq("follower_id", value: blockedId)
+                .eq("following_id", value: currentId)
                 .execute()
 
             // Invalidate FollowManager cache

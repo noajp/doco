@@ -94,7 +94,7 @@ struct CommunityGuidelinesView: View {
                 // Reporting
                 VStack(alignment: .leading, spacing: 8) {
                     sectionHeader("Reporting Violations")
-                    sectionBody("If you see content that violates these guidelines, please report it using the report button on any post, comment, or user profile. Our team reviews all reports within 24 hours. You can also block users to prevent them from interacting with you.")
+                    sectionBody("If you see content that violates these guidelines, please report it using the report button on any post or user profile. Our team reviews all reports within 24 hours. You can also block users to prevent them from interacting with you.")
                 }
 
                 // Enforcement

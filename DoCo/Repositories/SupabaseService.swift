@@ -23,82 +23,22 @@ class SupabaseService: ObservableObject {
     @Published var isLoading = false
     @Published var error: String?
 
+    /// ユーザーIDをログ用にマスク（先頭8文字のみ表示）
+    private func maskedId(_ id: String) -> String {
+        if id.count > 8 { return "\(id.prefix(8))..." }
+        return id
+    }
+
     private init() {
         // Use sync client for singleton construction
         supabaseClient = SupabaseManager.shared.syncClient
-    }
-
-    // MARK: - Likes
-    
-    func toggleLike(postId: UUID, userId: String) async -> Bool {
-        secureLogger.info("Toggling like for post: \(postId)")
-        
-        do {
-            // まず現在のlike状態を確認
-            let response = try await supabaseClient
-                .from("likes")
-                .select("*")
-                .eq("post_id", value: postId.uuidString)
-                .eq("user_id", value: userId)
-                .execute()
-            
-            let decoder = JSONDecoder()
-            let likes = try decoder.decode([DatabaseLike].self, from: response.data)
-            
-            if likes.isEmpty {
-                // Like追加
-                let likeData: [String: AnyJSON] = [
-                    "post_id": .string(postId.uuidString),
-                    "user_id": .string(userId)
-                ]
-                
-                _ = try await supabaseClient
-                    .from("likes")
-                    .insert(likeData)
-                    .execute()
-                
-                // ローカルで更新
-                await MainActor.run {
-                    if let index = posts.firstIndex(where: { $0.id == postId }) {
-                        posts[index].isLikedByMe = true
-                        posts[index].likeCount += 1
-                    }
-                }
-                
-            } else {
-                // Like削除
-                _ = try await supabaseClient
-                    .from("likes")
-                    .delete()
-                    .eq("post_id", value: postId.uuidString)
-                    .eq("user_id", value: userId)
-                    .execute()
-                
-                // ローカルで更新
-                await MainActor.run {
-                    if let index = posts.firstIndex(where: { $0.id == postId }) {
-                        posts[index].isLikedByMe = false
-                        posts[index].likeCount = max(0, posts[index].likeCount - 1)
-                    }
-                }
-            }
-            
-            return true
-            
-        } catch {
-            secureLogger.error("Failed to toggle like: \(error.localizedDescription)")
-            await MainActor.run {
-                self.error = "いいねの更新に失敗しました"
-            }
-            return false
-        }
     }
 
     // MARK: - Follow/Unfollow
 
     /// Follow a user
     func followUser(userId: String) async -> Bool {
-        secureLogger.info("Following user: \(userId)")
+        secureLogger.info("Following user: \(maskedId(userId))")
 
         do {
             // Get current user ID - prefer AuthManager for development mode support
@@ -108,10 +48,19 @@ class SupabaseService: ObservableObject {
                 return false
             }
 
-            secureLogger.info("Follow: currentUserId=\(currentUserId.uuidString), targetUserId=\(userId)")
+            secureLogger.info("Follow: currentUserId=\(maskedId(currentUserId.uuidString)), targetUserId=\(maskedId(userId))")
 
             guard let followingUUID = UUID(uuidString: userId) else {
                 secureLogger.warning("Invalid user ID format: \(userId)")
+                return false
+            }
+
+            // Prevent following blocked users
+            if BlockService.shared.isBlocked(userId: followingUUID.uuidString) {
+                secureLogger.warning("Cannot follow a blocked user")
+                await MainActor.run {
+                    self.error = "このユーザーをフォローできません"
+                }
                 return false
             }
 
@@ -124,7 +73,7 @@ class SupabaseService: ObservableObject {
                 return false
             }
 
-            // Check if already following
+            // Check if already following or pending
             let existing = try await supabaseClient
                 .from("follows")
                 .select()
@@ -136,15 +85,29 @@ class SupabaseService: ObservableObject {
             let existingFollows = try? decoder.decode([DatabaseFollow].self, from: existing.data)
 
             if !(existingFollows?.isEmpty ?? true) {
-                secureLogger.info("Already following user \(userId)")
+                secureLogger.info("Already following or pending for user \(maskedId(userId))")
                 return true
             }
 
-            // Create follow record as dictionary
+            // 対象ユーザーが非公開アカウントかチェック
+            let profileResponse = try await supabaseClient
+                .from("profiles")
+                .select("is_private")
+                .eq("id", value: followingUUID.uuidString.lowercased())
+                .single()
+                .execute()
+
+            struct PrivateCheck: Decodable { let is_private: Bool? }
+            let isTargetPrivate = (try? JSONDecoder().decode(PrivateCheck.self, from: profileResponse.data))?.is_private ?? false
+
+            let followStatus = isTargetPrivate ? "pending" : "accepted"
+
+            // Create follow record with status
             let followData: [String: String] = [
                 "id": UUID().uuidString.lowercased(),
                 "follower_id": currentUserId.uuidString.lowercased(),
                 "following_id": followingUUID.uuidString.lowercased(),
+                "status": followStatus,
                 "created_at": ISO8601DateFormatter().string(from: Date())
             ]
 
@@ -153,12 +116,13 @@ class SupabaseService: ObservableObject {
                 .insert(followData)
                 .execute()
 
-            // Create follow notification for the target user
+            // Create notification (follow_request for private, follow for public)
+            let notificationType = isTargetPrivate ? "follow_request" : "follow"
             let notificationData: [String: String] = [
                 "id": UUID().uuidString.lowercased(),
                 "recipient_id": followingUUID.uuidString.lowercased(),
                 "actor_id": currentUserId.uuidString.lowercased(),
-                "type": "follow",
+                "type": notificationType,
                 "created_at": ISO8601DateFormatter().string(from: Date())
             ]
             _ = try? await supabaseClient
@@ -166,7 +130,7 @@ class SupabaseService: ObservableObject {
                 .insert(notificationData)
                 .execute()
 
-            secureLogger.info("Successfully followed user \(userId)")
+            secureLogger.info("Follow \(followStatus) for user \(maskedId(userId))")
             return true
 
         } catch {
@@ -183,7 +147,7 @@ class SupabaseService: ObservableObject {
                 if errorMessage.contains("session") || errorMessage.contains("auth") {
                     self.error = "認証エラー：再度ログインしてください"
                 } else {
-                    self.error = "フォローに失敗しました: \(errorMessage)"
+                    self.error = "フォローに失敗しました"
                 }
             }
             return false
@@ -192,7 +156,7 @@ class SupabaseService: ObservableObject {
 
     /// Unfollow a user
     func unfollowUser(userId: String) async -> Bool {
-        secureLogger.info("Unfollowing user: \(userId)")
+        secureLogger.info("Unfollowing user: \(maskedId(userId))")
 
         do {
             // Get current user ID - prefer AuthManager for development mode support
@@ -215,7 +179,16 @@ class SupabaseService: ObservableObject {
                 .eq("following_id", value: followingUUID.uuidString.lowercased())
                 .execute()
 
-            secureLogger.info("Successfully unfollowed user \(userId)")
+            // フォロー通知も削除（orphaned notification防止）
+            _ = try? await supabaseClient
+                .from("notifications")
+                .delete()
+                .eq("actor_id", value: currentUserId.uuidString.lowercased())
+                .eq("recipient_id", value: followingUUID.uuidString.lowercased())
+                .in("type", values: ["follow", "follow_request"])
+                .execute()
+
+            secureLogger.info("Successfully unfollowed user \(maskedId(userId))")
             return true
 
         } catch {
@@ -237,7 +210,7 @@ class SupabaseService: ObservableObject {
                 return false
             }
 
-            secureLogger.info("isFollowing check: currentUserId=\(currentUserId.uuidString), targetUserId=\(userId)")
+            secureLogger.info("isFollowing check: currentUserId=\(maskedId(currentUserId.uuidString)), targetUserId=\(maskedId(userId))")
 
             guard let followingUUID = UUID(uuidString: userId) else {
                 secureLogger.warning("Invalid userId format in isFollowing: \(userId)")
@@ -249,23 +222,44 @@ class SupabaseService: ObservableObject {
                 .select()
                 .eq("follower_id", value: currentUserId.uuidString.lowercased())
                 .eq("following_id", value: followingUUID.uuidString.lowercased())
+                .eq("status", value: "accepted")
                 .execute()
-
-            // Debug: Log the raw response
-            if let responseString = String(data: response.data, encoding: .utf8) {
-                secureLogger.info("isFollowing raw response: \(responseString)")
-            }
 
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             let follows = try? decoder.decode([DatabaseFollow].self, from: response.data)
 
             let isFollowingResult = !(follows?.isEmpty ?? true)
-            secureLogger.info("isFollowing result: \(isFollowingResult), follows count: \(follows?.count ?? 0)")
             return isFollowingResult
 
         } catch {
             secureLogger.error("Failed to check following status: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// Check if current user has a pending follow request for a specific user
+    func isPendingFollow(userId: String) async -> Bool {
+        do {
+            guard let currentUserIdString = AuthManager.shared.currentUser?.id,
+                  let currentUserId = UUID(uuidString: currentUserIdString) else {
+                return false
+            }
+            guard let followingUUID = UUID(uuidString: userId) else {
+                return false
+            }
+
+            let response = try await supabaseClient
+                .from("follows")
+                .select()
+                .eq("follower_id", value: currentUserId.uuidString.lowercased())
+                .eq("following_id", value: followingUUID.uuidString.lowercased())
+                .eq("status", value: "pending")
+                .execute()
+
+            let follows = try? JSONDecoder().decode([DatabaseFollow].self, from: response.data)
+            return !(follows?.isEmpty ?? true)
+        } catch {
             return false
         }
     }
@@ -281,6 +275,7 @@ class SupabaseService: ObservableObject {
                 .from("follows")
                 .select("id", head: false, count: .exact)
                 .eq("following_id", value: userUUID.uuidString.lowercased())
+                .eq("status", value: "accepted")
                 .execute()
 
             return response.count ?? 0
@@ -302,6 +297,7 @@ class SupabaseService: ObservableObject {
                 .from("follows")
                 .select("id", head: false, count: .exact)
                 .eq("follower_id", value: userUUID.uuidString.lowercased())
+                .eq("status", value: "accepted")
                 .execute()
 
             return response.count ?? 0
@@ -319,11 +315,12 @@ class SupabaseService: ObservableObject {
                 return []
             }
 
-            // Step 1: Get follower IDs from follows table
+            // Step 1: Get accepted follower IDs from follows table
             let followResponse = try await supabaseClient
                 .from("follows")
                 .select("follower_id")
                 .eq("following_id", value: userUUID.uuidString.lowercased())
+                .eq("status", value: "accepted")
                 .order("created_at", ascending: false)
                 .execute()
 
@@ -331,7 +328,7 @@ class SupabaseService: ObservableObject {
             let followData = try JSONDecoder().decode([[String: String]].self, from: followResponse.data)
             let followerIds = followData.compactMap { $0["follower_id"] }
 
-            secureLogger.info("Found \(followerIds.count) followers for user \(userId)")
+            secureLogger.info("Found \(followerIds.count) followers for user \(maskedId(userId))")
 
             guard !followerIds.isEmpty else {
                 return []
@@ -364,11 +361,12 @@ class SupabaseService: ObservableObject {
                 return []
             }
 
-            // Step 1: Get following IDs from follows table
+            // Step 1: Get accepted following IDs from follows table
             let followResponse = try await supabaseClient
                 .from("follows")
                 .select("following_id")
                 .eq("follower_id", value: userUUID.uuidString.lowercased())
+                .eq("status", value: "accepted")
                 .order("created_at", ascending: false)
                 .execute()
 
@@ -376,7 +374,7 @@ class SupabaseService: ObservableObject {
             let followData = try JSONDecoder().decode([[String: String]].self, from: followResponse.data)
             let followingIds = followData.compactMap { $0["following_id"] }
 
-            secureLogger.info("Found \(followingIds.count) following for user \(userId)")
+            secureLogger.info("Found \(followingIds.count) following for user \(maskedId(userId))")
 
             guard !followingIds.isEmpty else {
                 return []
@@ -402,6 +400,109 @@ class SupabaseService: ObservableObject {
         }
     }
 
+    // MARK: - Follow Requests (Private Accounts)
+
+    /// Get pending follow requests for the current user
+    func getPendingFollowRequests() async -> [UserProfile] {
+        do {
+            let session = try await supabaseClient.auth.session
+            let currentUserId = session.user.id.uuidString.lowercased()
+
+            let followResponse = try await supabaseClient
+                .from("follows")
+                .select("follower_id")
+                .eq("following_id", value: currentUserId)
+                .eq("status", value: "pending")
+                .order("created_at", ascending: false)
+                .execute()
+
+            let followData = try JSONDecoder().decode([[String: String]].self, from: followResponse.data)
+            let requesterIds = followData.compactMap { $0["follower_id"] }
+
+            guard !requesterIds.isEmpty else { return [] }
+
+            let profilesResponse = try await supabaseClient
+                .from("profiles")
+                .select("id, display_name, avatar_url, bio, userid, created_at, updated_at")
+                .in("id", values: requesterIds)
+                .execute()
+
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            return try decoder.decode([UserProfile].self, from: profilesResponse.data)
+
+        } catch {
+            secureLogger.error("Failed to get pending follow requests: \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    /// Accept a follow request
+    func acceptFollowRequest(fromUserId: String) async -> Bool {
+        do {
+            let session = try await supabaseClient.auth.session
+            let currentUserId = session.user.id.uuidString.lowercased()
+
+            _ = try await supabaseClient
+                .from("follows")
+                .update(["status": "accepted"])
+                .eq("follower_id", value: fromUserId.lowercased())
+                .eq("following_id", value: currentUserId)
+                .eq("status", value: "pending")
+                .execute()
+
+            // 承認通知を送信
+            let notificationData: [String: String] = [
+                "id": UUID().uuidString.lowercased(),
+                "recipient_id": fromUserId.lowercased(),
+                "actor_id": currentUserId,
+                "type": "follow_accepted",
+                "created_at": ISO8601DateFormatter().string(from: Date())
+            ]
+            _ = try? await supabaseClient
+                .from("notifications")
+                .insert(notificationData)
+                .execute()
+
+            secureLogger.info("Accepted follow request from \(maskedId(fromUserId))")
+            return true
+        } catch {
+            secureLogger.error("Failed to accept follow request: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// Reject a follow request
+    func rejectFollowRequest(fromUserId: String) async -> Bool {
+        do {
+            let session = try await supabaseClient.auth.session
+            let currentUserId = session.user.id.uuidString.lowercased()
+
+            _ = try await supabaseClient
+                .from("follows")
+                .delete()
+                .eq("follower_id", value: fromUserId.lowercased())
+                .eq("following_id", value: currentUserId)
+                .eq("status", value: "pending")
+                .execute()
+
+            // follow_request通知も削除
+            _ = try? await supabaseClient
+                .from("notifications")
+                .delete()
+                .eq("actor_id", value: fromUserId.lowercased())
+                .eq("recipient_id", value: currentUserId)
+                .eq("type", value: "follow_request")
+                .execute()
+
+            secureLogger.info("Rejected follow request from \(maskedId(fromUserId))")
+            return true
+        } catch {
+            secureLogger.error("Failed to reject follow request: \(error.localizedDescription)")
+            return false
+        }
+    }
+
     // MARK: - Notifications
 
     /// Get notifications for current user
@@ -410,18 +511,10 @@ class SupabaseService: ObservableObject {
             let session = try await supabaseClient.auth.session
             let currentUserId = session.user.id
 
+            // Step 1: 通知データを取得（JOINなし）
             let response = try await supabaseClient
                 .from("notifications")
-                .select("""
-                    id,
-                    recipient_id,
-                    actor_id,
-                    type,
-                    post_id,
-                    is_read,
-                    created_at,
-                    profiles!notifications_actor_id_fkey(display_name, avatar_url)
-                """)
+                .select("id, recipient_id, actor_id, type, post_id, is_read, created_at")
                 .eq("recipient_id", value: currentUserId.uuidString)
                 .order("created_at", ascending: false)
                 .limit(50)
@@ -438,23 +531,40 @@ class SupabaseService: ObservableObject {
                 let post_id: String?
                 let is_read: Bool
                 let created_at: Date
-                let profiles: ProfileData?
-
-                struct ProfileData: Codable {
-                    let display_name: String?
-                    let avatar_url: String?
-                }
             }
 
             let notificationResponses = try decoder.decode([NotificationResponse].self, from: response.data)
+            guard !notificationResponses.isEmpty else {
+                secureLogger.info("No notifications found")
+                return []
+            }
 
+            // Step 2: actor_idからプロフィール情報を一括取得
+            let actorIds = Array(Set(notificationResponses.map { $0.actor_id }))
+            let profileResponse = try await supabaseClient
+                .from("profiles")
+                .select("id, display_name, avatar_url")
+                .in("id", values: actorIds)
+                .execute()
+
+            struct ProfileInfo: Codable {
+                let id: String
+                let display_name: String?
+                let avatar_url: String?
+            }
+
+            let profiles = (try? JSONDecoder().decode([ProfileInfo].self, from: profileResponse.data)) ?? []
+            let profileMap = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id.lowercased(), $0) })
+
+            // Step 3: 通知とプロフィールを結合
             let notifications = notificationResponses.map { notif in
-                AppNotification(
+                let profile = profileMap[notif.actor_id.lowercased()]
+                return AppNotification(
                     id: notif.id,
                     type: NotificationType(rawValue: notif.type) ?? .follow,
-                    actorName: notif.profiles?.display_name ?? "Someone",
+                    actorName: profile?.display_name ?? "Someone",
                     actorId: notif.actor_id,
-                    actorAvatarUrl: notif.profiles?.avatar_url,
+                    actorAvatarUrl: profile?.avatar_url,
                     postId: notif.post_id,
                     createdAt: notif.created_at,
                     isRead: notif.is_read
@@ -580,13 +690,24 @@ class SupabaseService: ObservableObject {
             return []
         }
 
+        // フィルター演算子構文インジェクションを防止: カンマ・ドット・括弧を除去
+        let safeQuery = sanitizedQuery
+            .replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: ".", with: "")
+            .replacingOccurrences(of: "(", with: "")
+            .replacingOccurrences(of: ")", with: "")
+
+        guard !safeQuery.isEmpty else {
+            secureLogger.warning("Search query was empty after filter sanitization")
+            return []
+        }
+
         do {
             // Search by display_name or userid using ilike (case-insensitive)
-            // The sanitizedQuery has special characters escaped
             let response = try await supabaseClient
                 .from("profiles")
                 .select("id,display_name,userid,avatar_url,bio,created_at")
-                .or("display_name.ilike.%\(sanitizedQuery)%,userid.ilike.%\(sanitizedQuery)%")
+                .or("display_name.ilike.%\(safeQuery)%,userid.ilike.%\(safeQuery)%")
                 .order("display_name", ascending: true)
                 .limit(20)
                 .execute()
@@ -618,8 +739,6 @@ struct DatabasePost: Codable {
     let is_anonymous: Bool?
     let created_at: Date
     let expires_at: Date?
-    let like_count: Int?
-    let comment_count: Int?
     let profiles: DatabaseProfile?
 }
 
@@ -631,18 +750,12 @@ struct DatabaseProfile: Codable {
     let is_private: Bool?
 }
 
-struct DatabaseLike: Codable {
-    let id: UUID?
-    let post_id: UUID
-    let user_id: UUID
-    let created_at: Date?
-}
-
 struct DatabaseFollow: Codable {
     let id: UUID
     let follower_id: UUID
     let following_id: UUID
     let created_at: Date
+    let status: String?
 }
 
 struct DatabaseNotification: Codable {

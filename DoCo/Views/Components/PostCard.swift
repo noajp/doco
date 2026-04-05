@@ -1,7 +1,7 @@
 //======================================================================
 // MARK: - PostCard.swift
 // Function: Post Card Component
-// Overview: Reusable card for displaying posts with media, likes, and comments
+// Overview: Reusable card for displaying posts with media
 // Processing: Render card layout → Display media/text → Show metadata → Handle interactions
 //======================================================================
 
@@ -12,17 +12,14 @@ import UIKit
 //###########################################################################
 // MARK: - Post Card View
 // Function: PostCard
-// Overview: Glass-effect card component for post display with full interaction support
-// Processing: Calculate layout → Render media → Display metadata → Handle like/comment actions
+// Overview: Glass-effect card component for post display with interaction support
+// Processing: Calculate layout → Render media → Display metadata → Handle interactions
 //###########################################################################
 
 struct PostCard: View {
     let post: Post
-    @EnvironmentObject var likeService: LikeService
-    @EnvironmentObject var commentService: CommentService
     @EnvironmentObject var authManager: AuthManager
     @State private var showingUserProfile = false
-    @State private var showingComments = false
     @State private var showingPostDetail = false
 
     private let cardCornerRadius: CGFloat = 18
@@ -110,15 +107,10 @@ struct PostCard: View {
         .sheet(isPresented: $showingUserProfile) {
             Text("User Profile: \(post.authorName)")
         }
-        .sheet(isPresented: $showingComments) {
-            CommentView(post: post)
-        }
         .background(
             NavigationLink(
                 destination: PostDetailView(post: post, isPresented: $showingPostDetail)
-                    .environmentObject(authManager)
-                    .environmentObject(likeService)
-                    .environmentObject(commentService),
+                    .environmentObject(authManager),
                 isActive: $showingPostDetail
             ) {
                 EmptyView()
@@ -338,8 +330,8 @@ struct PostCard: View {
     //###########################################################################
     // MARK: - Interaction Row
     // Function: interactionRowCompact
-    // Overview: Display like, comment, and map buttons with counts
-    // Processing: Show location if available → Render like button with count → Show comment button → Add map button
+    // Overview: Display location and map button
+    // Processing: Show location if available → Add map button
     //###########################################################################
 
     private var interactionRowCompact: some View {
@@ -358,48 +350,12 @@ struct PostCard: View {
 
             Spacer()
 
-            HStack(spacing: 18) {
-                Button(action: handleLikeTap) {
-                    HStack(spacing: 6) {
-                        Image(systemName: likeService.isLiked(post.id) ? "heart.fill" : "heart")
-                            .font(.system(size: 18))
-                            .foregroundColor(likeService.isLiked(post.id) ? MinimalDesign.Colors.accentRed : .white)
-
-                        let likeCount = likeService.getLikeCount(for: post.id)
-                        if likeCount > 0 {
-                            Text("\(likeCount)")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.white)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-
-                Button(action: {
-                    showingComments = true
-                }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "bubble.left")
-                            .font(.system(size: 18))
-                            .foregroundColor(.white)
-
-                        let commentCount = commentService.getCommentCount(for: post.id)
-                        if commentCount > 0 {
-                            Text("\(commentCount)")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.white)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-
-                Button(action: {}) {
-                    Image(systemName: "map")
-                        .font(.system(size: 18))
-                        .foregroundColor(.white.opacity(0.5))
-                }
-                .buttonStyle(.plain)
+            Button(action: {}) {
+                Image(systemName: "map")
+                    .font(.system(size: 18))
+                    .foregroundColor(.white.opacity(0.5))
             }
+            .buttonStyle(.plain)
         }
     }
 
@@ -460,22 +416,6 @@ struct PostCard: View {
             .frame(width: size, height: size)
         }
         .buttonStyle(.plain)
-    }
-
-    //###########################################################################
-    // MARK: - Like Action Handler
-    // Function: handleLikeTap
-    // Overview: Toggle like state and provide haptic feedback
-    // Processing: Get current user → Toggle like in service → Trigger haptic if liked
-    //###########################################################################
-
-    private func handleLikeTap() {
-        guard let userId = authManager.currentUser?.id else { return }
-        let newState = likeService.toggleLike(for: post, userId: userId)
-        if newState {
-            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-            impactFeedback.impactOccurred()
-        }
     }
 
     //###########################################################################

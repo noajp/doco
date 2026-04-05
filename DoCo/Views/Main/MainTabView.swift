@@ -27,6 +27,7 @@ struct MainTabView: View {
     @State private var selectedTab: TabType = .post
     @State private var searchDetent: PresentationDetent = .height(120)
     @State private var isResettingTab = false
+    @State private var showingLocationAlert = false
 
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
@@ -43,6 +44,16 @@ struct MainTabView: View {
             } else {
                 legacyContent
             }
+        }
+        .alert("Location Services", isPresented: $showingLocationAlert) {
+            Button("Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Please enable location services to use this feature.")
         }
         .fullScreenCover(isPresented: $showingUserProfile) {
             if let userId = selectedUserIdForProfile {
@@ -219,7 +230,13 @@ struct MainTabView: View {
     @available(iOS 26.0, *)
     private var ios26Content: some View {
         ZStack {
-            TabView(selection: $selectedTab) {
+            TabView(selection: Binding(
+                get: { selectedTab },
+                set: { newValue in
+                    selectedTab = newValue
+                    handleTabSelection(newValue)
+                }
+            )) {
                 Tab(value: TabType.search, role: .search) {
                     mapView
                 } label: {
@@ -243,13 +260,6 @@ struct MainTabView: View {
                 } label: {
                     Label("Profile", systemImage: "person.fill")
                 }
-            }
-            .onChange(of: selectedTab) { _, newTab in
-                if isResettingTab {
-                    isResettingTab = false
-                    return
-                }
-                handleTabSelection(newTab)
             }
             .ignoresSafeArea(.keyboard)
 
@@ -348,12 +358,6 @@ struct MainTabView: View {
         case .search:
             SecureLogger.shared.info("Search button tapped in tab bar")
             if showingCreatePost { showingCreatePost = false }
-            isResettingTab = true
-            var searchTransaction = Transaction()
-            searchTransaction.disablesAnimations = true
-            withTransaction(searchTransaction) {
-                selectedTab = .post
-            }
             searchDetent = .height(120)
             if authManager.isAuthenticated {
                 showingSearch = true
@@ -377,20 +381,19 @@ struct MainTabView: View {
         case .location:
             SecureLogger.shared.info("Location button tapped in tab bar")
             if showingCreatePost { showingCreatePost = false }
-            locationManager.startLocationServices()
-            if let currentLocation = locationManager.location?.coordinate {
-                mapManager.focusOnLocation(currentLocation, zoomLevel: 0.0008)
+            let status = CLLocationManager.authorizationStatus()
+            if status == .authorizedWhenInUse || status == .authorizedAlways {
+                locationManager.startLocationServices()
+                if let currentLocation = locationManager.location?.coordinate {
+                    mapManager.focusOnLocation(currentLocation, zoomLevel: 0.0008)
+                }
+            } else {
+                showingLocationAlert = true
             }
 
         case .profile:
             SecureLogger.shared.info("Profile button tapped in tab bar")
             if showingCreatePost { showingCreatePost = false }
-            isResettingTab = true
-            var profileTransaction = Transaction()
-            profileTransaction.disablesAnimations = true
-            withTransaction(profileTransaction) {
-                selectedTab = .post
-            }
             if authManager.isAuthenticated {
                 showingProfile = true
             } else {

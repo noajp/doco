@@ -70,8 +70,6 @@ struct PostDotView: View {
                     text: "Hello world",
                     authorName: "TestUser",
                     authorId: "user1",
-                    likeCount: 0,
-                    commentCount: 0,
                     isPublic: true,
                     isAnonymous: false
                 )
@@ -89,8 +87,6 @@ struct PostDotView: View {
                     text: "Anonymous message",
                     authorName: "Anonymous",
                     authorId: "anon",
-                    likeCount: 0,
-                    commentCount: 0,
                     isPublic: true,
                     isAnonymous: true
                 )

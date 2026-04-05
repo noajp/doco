@@ -27,7 +27,6 @@ struct PostPin: View {
     @EnvironmentObject var authManager: AuthManager
     @State private var showingUserProfile = false
     @State private var showingImageViewer = false
-    // @State private var showingComments = false
     @State private var showingDeleteAlert = false
     @State private var showingReport = false
     @State private var showingPostOptions = false
@@ -101,8 +100,8 @@ struct PostPin: View {
         // ヘッダー（アバター・ID）の高さ - 非匿名投稿は常に表示
         let headerHeight: CGFloat = post.isAnonymous ? 0 : 26
 
-        // アクションバー（いいね・コメント）の高さ - 非匿名投稿のみ
-        let actionBarHeight: CGFloat = post.isAnonymous ? 0 : 16
+        // アクションバーの高さ
+        let actionBarHeight: CGFloat = 0
 
         // テキストがある場合の高さ計算
         let textHeight: CGFloat
@@ -370,11 +369,6 @@ struct PostPin: View {
                 PhotoViewerView(imageUrl: url) { showingImageViewer = false }
             }
         }
-        // .sheet(isPresented: $showingComments) {
-        //     CommentView(post: post)
-        //         .presentationDetents([.fraction(0.5)]) // 画面の半分の高さ
-        //         .presentationDragIndicator(.visible)
-        // }
         .alert("Delete Post", isPresented: $showingDeleteAlert) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) {

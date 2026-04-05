@@ -9,8 +9,6 @@ struct DoCoApp: App {
     @StateObject private var postManager = PostManager.shared
     @StateObject private var postService = PostService.shared
     @StateObject private var appSettings = AppSettings.shared
-    @StateObject private var likeService = LikeService.shared
-    @StateObject private var commentService = CommentService.shared
     @StateObject private var followManager = FollowManager.shared
     @StateObject private var reportService = ReportService.shared
     @StateObject private var blockService = BlockService.shared
@@ -76,7 +74,8 @@ struct DoCoApp: App {
             supabaseAnonKey = key
         }
 
-        // Secrets.plistから試行（複数の場所を確認）
+        // Secrets.plistから試行（DEBUGビルドのみ — プロダクションにSecrets.plistを含めない）
+        #if DEBUG
         if supabaseURL == nil {
             // プロジェクトルートのSecrets.plistを試行
             let projectRoot = URL(fileURLWithPath: #file)
@@ -108,6 +107,7 @@ struct DoCoApp: App {
                 }
             }
         }
+        #endif
 
         guard let url = supabaseURL, let key = supabaseAnonKey else {
             SecureLogger.shared.error("Supabase configuration not found in any location")
@@ -157,15 +157,21 @@ struct DoCoApp: App {
                 .environmentObject(postManager)
                 .environmentObject(postService)
                 .environmentObject(appSettings)
-                .environmentObject(likeService)
-                .environmentObject(commentService)
                 .environmentObject(followManager)
                 .environmentObject(reportService)
                 .environmentObject(blockService)
                 .environmentObject(termsService)
                 .environmentObject(notificationService)
                 .onOpenURL { url in
-                    SecureLogger.shared.info("Received Deep Link URL: \(url.absoluteString)")
+                    // URLドメインのホワイトリスト検証（ログにはスキームのみ記録）
+                    SecureLogger.shared.info("Received Deep Link with scheme: \(url.scheme ?? "unknown")")
+
+                    let allowedHosts = ["kkznkqshpdzlhtuawasm.supabase.co", "supabase.co"]
+                    if let host = url.host, !allowedHosts.contains(where: { host.hasSuffix($0) }) {
+                        SecureLogger.shared.warning("Rejected deep link from untrusted host: \(host)")
+                        return
+                    }
+
                     Task {
                         do {
                             // Supabaseの認証URLを処理

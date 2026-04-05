@@ -12,8 +12,6 @@ struct PostDB: Codable, @unchecked Sendable {
     let latitude: Double
     let longitude: Double
     let is_public: Bool
-    let like_count: Int
-    let comment_count: Int
     let created_at: String
     let updated_at: String
     let profiles: ProfileDB?
@@ -39,8 +37,3 @@ struct PostInsert: Codable, @unchecked Sendable {
 }
 
 // Note: ProfileInsert moved to SharedModels.swift
-
-struct Like: Codable, @unchecked Sendable {
-    let user_id: UUID
-    let post_id: UUID
-}

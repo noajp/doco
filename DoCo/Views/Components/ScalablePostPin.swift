@@ -20,12 +20,9 @@ struct ScalablePostPin: View {
     private let cardCornerRadius: CGFloat = 8
     let post: Post
     let mapSpan: Double
-    @EnvironmentObject var commentService: CommentService
-    @EnvironmentObject var likeService: LikeService
     @EnvironmentObject var authManager: AuthManager
     @State private var showingUserProfile = false
     @State private var showingImageViewer = false
-    @State private var showingComments = false
     @State private var showingDeleteAlert = false
     @State private var showingReport = false
     private var borderWidth: CGFloat { 1.2 }
@@ -35,7 +32,7 @@ struct ScalablePostPin: View {
     // MARK: - Scale Calculations
     // Function: scaleFactor, fontScale
     // Overview: Calculate scaling factors based on map zoom level
-    // Processing: Compare mapSpan to baseSpan → Apply min/max constraints → Add popularity bonus
+    // Processing: Compare mapSpan to baseSpan → Apply min/max constraints
     //###########################################################################
 
     private var scaleFactor: CGFloat {
@@ -44,8 +41,7 @@ struct ScalablePostPin: View {
         // 横幅は変えないため、最小値を維持
         let minScale: CGFloat = 0.8
         let scale = CGFloat(baseSpan / max(mapSpan, 0.001))
-        let popularityBonus: CGFloat = post.likeCount >= 10 ? 1.2 : 1.0
-        return max(minScale, min(maxScale, scale * popularityBonus))
+        return max(minScale, min(maxScale, scale))
     }
 
     private var fontScale: CGFloat {
@@ -185,8 +181,6 @@ struct ScalablePostPin: View {
                     }
                 }
                 .onAppear {
-                    commentService.loadComments(for: post.id)
-                    likeService.initializePost(post)
                 }
                 .postPinModals(
                     showingUserProfile: $showingUserProfile,
@@ -305,43 +299,8 @@ struct ScalablePostPin: View {
                     .padding(.bottom, (isSingleLine ? 2 : 4) * fontScale)
             }
 
-            // Spacer to push action bar to bottom
+            // Spacer to push content to bottom
             Spacer(minLength: 2 * fontScale)
-
-            if showHeaderMeta {
-                HStack(spacing: 12 * fontScale) {
-                    Button(action: {
-                        logger.info("Like button tapped")
-                        if let userId = authManager.currentUser?.id {
-                            let newLikeState = likeService.toggleLike(for: post, userId: userId)
-                            if newLikeState {
-                                let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                                impactFeedback.impactOccurred()
-                            }
-                        } else {
-                            logger.warning("Like action ignored - user not authenticated")
-                        }
-                    }) {
-                        Image(systemName: likeService.isLiked(post.id) ? "heart.fill" : "heart")
-                            .font(.system(size: 10 * fontScale))
-                            .foregroundColor(likeService.isLiked(post.id) ? Color(red: 1.0, green: 0.3, blue: 0.3) : .white.opacity(0.8))
-                    }
-                    .buttonStyle(PlainButtonStyle())
-
-                        Button(action: {
-                            logger.info("Comment button tapped")
-                        }) {
-                        Image(systemName: "bubble.left")
-                            .font(.system(size: 10 * fontScale))
-                            .foregroundColor(.white.opacity(0.8))
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 8 * fontScale)
-                .padding(.bottom, 16 * fontScale)
-                .contentShape(Rectangle())
-            }
         }  // Close VStack
         .frame(width: cardWidth, height: dynamicHeight + 10 * fontScale) // Added tail height
 

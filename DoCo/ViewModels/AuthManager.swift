@@ -31,6 +31,14 @@ class AuthManager: AuthServiceProtocol {
 
     private let logger = SecureLogger.shared
 
+    /// ユーザーIDをログ用にマスク（先頭8文字のみ表示）
+    private func maskedId(_ id: String) -> String {
+        if id.count > 8 {
+            return "\(id.prefix(8))..."
+        }
+        return id
+    }
+
     private init() {
         // 初期化時は現在のセッションをチェック
         Task {
@@ -93,7 +101,12 @@ class AuthManager: AuthServiceProtocol {
     //###########################################################################
 
     func signUp(email: String, password: String, displayName: String, username: String) async throws {
-        logger.info("AuthManager.signUp: begin for \(email)")
+        logger.info("AuthManager.signUp: begin")
+
+        guard checkRateLimit(for: "sign_up") else {
+            throw AuthError.unknown("試行回数が上限に達しました。しばらく待ってから再度お試しください")
+        }
+
         // 入力検証
         let emailValidation = InputValidator.validateEmail(email)
         guard emailValidation.isValid, let validEmail = emailValidation.value else {
@@ -101,13 +114,11 @@ class AuthManager: AuthServiceProtocol {
             throw AuthError.invalidInput("有効なメールアドレスを入力してください")
         }
 
-        #if !DEBUG
         let passwordValidation = InputValidator.validatePassword(password)
         guard passwordValidation.isValid else {
             logger.error("AuthManager.signUp: weak password")
             throw AuthError.weakPassword(["パスワードは8文字以上で、英字と数字を含む必要があります"])
         }
-        #endif
 
         // Display name validation: 1-50 characters
         let trimmedDisplayName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -132,7 +143,7 @@ class AuthManager: AuthServiceProtocol {
         isLoading = true
         defer { isLoading = false }
 
-        logger.info("Sign up attempt for: \(validEmail)")
+        logger.info("Sign up attempt")
         SecureLogger.shared.authEvent("sign_up_attempt", userID: nil)
 
         do {
@@ -146,44 +157,35 @@ class AuthManager: AuthServiceProtocol {
             )
 
             let user = response.user
-            logger.info("Sign up SUCCESS for user: \(user.id.uuidString)")
-            logger.info("Sign up successful for user: \(user.id.uuidString)")
-            logger.info("AuthManager.signUp: success user=\(user.id.uuidString)")
+            logger.info("Sign up successful for user: \(maskedId(user.id.uuidString))")
             SecureLogger.shared.authEvent("sign_up_success", userID: user.id.uuidString)
 
-            #if DEBUG
-            currentUser = AppUser(
-                id: user.id.uuidString,
-                email: user.email,
-                createdAt: user.createdAt.ISO8601Format(),
-                homeCountry: nil
-            )
-            isAuthenticated = true
-            logger.info("Development mode: Email verification skipped")
-            #else
+            // メール認証を常に要求（DEBUGモードでもバイパスしない）
             currentUser = nil
             isAuthenticated = false
             logger.info("Email verification required. Please check your email to verify your account.")
-            #endif
 
             // handle_new_user関数が自動的にプロフィールを作成するため、
             // ここでは作成しない（RLSポリシー違反を避ける）
             logger.info("Profile will be created by handle_new_user trigger with username: \(validUsername)")
 
         } catch {
-            logger.error("Sign up FAILED: \(error.localizedDescription)")
-            logger.error("Sign up failed: \(error.localizedDescription)")
             let ns = error as NSError
-            logger.error("AuthManager.signUp failed: \(error.localizedDescription)")
+            logger.error("Sign up failed: \(error.localizedDescription)")
             SecureLogger.shared.authEvent("sign_up_failed_\(ns.domain)_\(ns.code)")
-            throw AuthError.unknown(error.localizedDescription)
+            throw AuthError.unknown("アカウントの作成に失敗しました。再度お試しください")
         }
     }
     
     // MARK: - Sign In
     
     func signIn(email: String, password: String) async throws {
-        logger.info("AuthManager.signIn: begin for \(email)")
+        logger.info("AuthManager.signIn: begin")
+
+        guard checkRateLimit(for: "sign_in") else {
+            throw AuthError.unknown("試行回数が上限に達しました。しばらく待ってから再度お試しください")
+        }
+
         // 入力検証
         let emailValidation = InputValidator.validateEmail(email)
         guard emailValidation.isValid, let validEmail = emailValidation.value else {
@@ -199,7 +201,7 @@ class AuthManager: AuthServiceProtocol {
         isLoading = true
         defer { isLoading = false }
         
-        logger.info("Sign in attempt for: \(validEmail)")
+        logger.info("Sign in attempt")
         SecureLogger.shared.authEvent("sign_in_attempt", userID: nil)
         
         do {
@@ -212,8 +214,7 @@ class AuthManager: AuthServiceProtocol {
             )
             
             let user = response.user
-            logger.info("Sign in successful for user: \(user.id.uuidString)")
-            logger.info("AuthManager.signIn: success user=\(user.id.uuidString)")
+            logger.info("Sign in successful for user: \(maskedId(user.id.uuidString))")
             SecureLogger.shared.authEvent("sign_in_success", userID: user.id.uuidString)
 
             // プロフィール情報を取得してhome_countryを含める
@@ -228,7 +229,7 @@ class AuthManager: AuthServiceProtocol {
             isAuthenticated = true
 
         } catch {
-            logger.error("Sign in failed for \(validEmail): \(error.localizedDescription)")
+            logger.error("Sign in failed: \(error.localizedDescription)")
             
             // Supabase特有のエラーハンドリング
             if let nsError = error as NSError? {
@@ -236,19 +237,14 @@ class AuthManager: AuthServiceProtocol {
                 let errorMessage: String
                 switch nsError.code {
                 case 400:
-                    if nsError.localizedDescription.contains("Invalid login credentials") {
-                        errorMessage = "メールアドレスまたはパスワードが正しくありません"
-                    } else if nsError.localizedDescription.contains("Email not confirmed") {
-                        errorMessage = "メールアドレスが確認されていません。確認メールをチェックしてください"
-                    } else {
-                        errorMessage = "認証に失敗しました: \(nsError.localizedDescription)"
-                    }
+                    // アカウント列挙防止: 全ての400エラーで同一メッセージを返す
+                    errorMessage = "メールアドレスまたはパスワードが正しくありません"
                 case 422:
                     errorMessage = "入力データが無効です。メールアドレスとパスワードを確認してください"
                 case 429:
                     errorMessage = "試行回数が上限に達しました。しばらく待ってから再度お試しください"
                 default:
-                    errorMessage = "サインインに失敗しました: \(nsError.localizedDescription)"
+                    errorMessage = "サインインに失敗しました"
                 }
 
                 SecureLogger.shared.authEvent("sign_in_failed_\(nsError.code)", userID: nil)
@@ -256,23 +252,27 @@ class AuthManager: AuthServiceProtocol {
             }
 
             SecureLogger.shared.authEvent("sign_in_failed_unknown", userID: nil)
-            throw AuthError.unknown("サインインに失敗しました: \(error.localizedDescription)")
+            throw AuthError.unknown("サインインに失敗しました")
         }
     }
     
     // MARK: - Password Reset
     
     func sendPasswordResetEmail(email: String) async throws {
+        guard checkRateLimit(for: "password_reset") else {
+            throw AuthError.unknown("試行回数が上限に達しました。しばらく待ってから再度お試しください")
+        }
+
         let emailValidation = InputValidator.validateEmail(email)
         guard emailValidation.isValid, let validEmail = emailValidation.value else {
             throw AuthError.invalidInput("有効なメールアドレスを入力してください")
         }
         
-        logger.info("Password reset request for: \(validEmail)")
+        logger.info("Password reset request")
         
         do {
             try await (await supabase).auth.resetPasswordForEmail(validEmail)
-            logger.info("Password reset email sent to: \(validEmail)")
+            logger.info("Password reset email sent")
         } catch {
             logger.error("Password reset failed: \(error.localizedDescription)")
             throw AuthError.unknown("パスワードリセットメールの送信に失敗しました")
@@ -282,9 +282,13 @@ class AuthManager: AuthServiceProtocol {
     // MARK: - Apple Sign In
 
     func signInWithApple() async throws {
+        guard checkRateLimit(for: "apple_sign_in") else {
+            throw AuthError.unknown("試行回数が上限に達しました。しばらく待ってから再度お試しください")
+        }
+
         logger.info("AuthManager.signInWithApple: Starting Apple Sign In")
 
-        let nonce = randomNonceString()
+        let nonce = try randomNonceString()
         let hashedNonce = sha256(nonce)
 
         let appleIDProvider = ASAuthorizationAppleIDProvider()
@@ -329,7 +333,7 @@ class AuthManager: AuthServiceProtocol {
         )
 
         let user = response.user
-        logger.info("Apple Sign In successful for user: \(user.id.uuidString)")
+        logger.info("Apple Sign In successful for user: \(maskedId(user.id.uuidString))")
 
         // プロフィール情報を取得してhome_countryを含める
         let homeCountry = try? await fetchUserHomeCountry(userId: user.id.uuidString)
@@ -350,17 +354,13 @@ class AuthManager: AuthServiceProtocol {
         SecureLogger.shared.authEvent("apple_sign_in_success", userID: user.id.uuidString)
     }
 
-    private func randomNonceString(length: Int = 32) -> String {
+    private func randomNonceString(length: Int = 32) throws -> String {
         precondition(length > 0)
         var randomBytes = [UInt8](repeating: 0, count: length)
         let errorCode = SecRandomCopyBytes(kSecRandomDefault, randomBytes.count, &randomBytes)
-        if errorCode != errSecSuccess {
-            // Fallback to UUID-based nonce generation if SecRandomCopyBytes fails
-            logger.warning("SecRandomCopyBytes failed with OSStatus \(errorCode), using fallback nonce generation")
-            let fallbackNonce = (0..<length).map { _ in
-                UUID().uuidString.prefix(1)
-            }.joined()
-            return String(fallbackNonce.prefix(length))
+        guard errorCode == errSecSuccess else {
+            logger.error("SecRandomCopyBytes failed with OSStatus \(errorCode)")
+            throw AuthError.unknown("セキュアなノンス生成に失敗しました。再度お試しください")
         }
 
         let charset: [Character] = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
@@ -398,11 +398,18 @@ class AuthManager: AuthServiceProtocol {
     // MARK: - Delete Account
 
     func deleteAccount() async throws {
-        guard let userId = currentUser?.id else {
+        guard let rawUserId = currentUser?.id else {
             throw AuthError.userNotAuthenticated
         }
 
-        logger.info("Account deletion requested for user")
+        // UUID形式を厳密に検証してインジェクションを防止
+        guard let validatedUUID = UUID(uuidString: rawUserId) else {
+            logger.error("Invalid user ID format in deleteAccount")
+            throw AuthError.unknown("無効なユーザーIDです")
+        }
+        let userId = validatedUUID.uuidString.lowercased()
+
+        logger.info("Account deletion requested")
 
         let client = await supabase
 
@@ -476,8 +483,59 @@ class AuthManager: AuthServiceProtocol {
     
     // MARK: - Rate Limiting
 
+    /// 操作ごとのレート制限設定: (最大試行回数, 時間ウィンドウ秒数)
+    private static let rateLimitConfig: [String: (maxAttempts: Int, windowSeconds: TimeInterval)] = [
+        "sign_in": (5, 900),          // 5回/15分
+        "sign_up": (3, 3600),         // 3回/1時間
+        "password_reset": (3, 3600),  // 3回/1時間
+        "apple_sign_in": (5, 900)     // 5回/15分
+    ]
+
+    /// メモリキャッシュ（高速アクセス用）
+    private static var rateLimitRecords: [String: [Date]] = [:]
+
+    /// UserDefaultsキー
+    private static let rateLimitStorageKey = "com.doco.rateLimit"
+
+    /// UserDefaultsからレート制限記録を読み込み
+    private func loadRateLimitRecords(for operation: String) -> [Date] {
+        // メモリキャッシュを優先
+        if let cached = AuthManager.rateLimitRecords[operation] {
+            return cached
+        }
+        // UserDefaultsから復元
+        guard let dict = UserDefaults.standard.dictionary(forKey: AuthManager.rateLimitStorageKey),
+              let timestamps = dict[operation] as? [Double] else {
+            return []
+        }
+        return timestamps.map { Date(timeIntervalSince1970: $0) }
+    }
+
+    /// レート制限記録をUserDefaultsに永続化
+    private func saveRateLimitRecords() {
+        var dict: [String: [Double]] = [:]
+        for (op, dates) in AuthManager.rateLimitRecords {
+            dict[op] = dates.map { $0.timeIntervalSince1970 }
+        }
+        UserDefaults.standard.set(dict, forKey: AuthManager.rateLimitStorageKey)
+    }
+
     func checkRateLimit(for operation: String) -> Bool {
-        // Rate limiting disabled
+        let now = Date()
+        let config = AuthManager.rateLimitConfig[operation] ?? (maxAttempts: 10, windowSeconds: 60)
+
+        // 期限切れのレコードを除去
+        var records = loadRateLimitRecords(for: operation)
+        records.removeAll { now.timeIntervalSince($0) > config.windowSeconds }
+
+        if records.count >= config.maxAttempts {
+            logger.warning("Rate limit exceeded for operation: \(operation)")
+            return false
+        }
+
+        records.append(now)
+        AuthManager.rateLimitRecords[operation] = records
+        saveRateLimitRecords()
         return true
     }
 
@@ -514,7 +572,7 @@ class AuthManager: AuthServiceProtocol {
             logger.warning("Session validation failed: \(error.localizedDescription)")
             currentUser = nil
             isAuthenticated = false
-            throw AuthError.unknown(error.localizedDescription)
+            throw AuthError.unknown("セッションの検証に失敗しました")
         }
     }
 
@@ -626,18 +684,20 @@ class AuthManager: AuthServiceProtocol {
     // MARK: - Development Auth (DEBUG only)
 
     #if DEBUG
-    /// DEBUGモード用: 指定IDのユーザーとしてログイン（CLI指示で切り替え）
-    /// 切り替え時は profiles テーブルの created_at を更新して最新にする
+    /// DEBUGモード用: 指定IDのユーザーとしてログイン
+    /// 環境変数:
+    ///   DOCO_DEV_AUTH=1 → 有効化（必須）
+    ///   DOCO_DEV_USER_ID=<uuid> → 指定ユーザーでログイン（省略時は最新ユーザー）
     func enableDevelopmentAuth() {
+        guard ProcessInfo.processInfo.environment["DOCO_DEV_AUTH"] == "1" else {
+            logger.info("Development auth skipped (set DOCO_DEV_AUTH=1 to enable)")
+            return
+        }
+
+        let targetUserId = ProcessInfo.processInfo.environment["DOCO_DEV_USER_ID"]
+
         Task {
             do {
-                let response = try await (await supabase)
-                    .from("profiles")
-                    .select("id, display_name, created_at")
-                    .order("created_at", ascending: false)
-                    .limit(1)
-                    .execute()
-
                 let decoder = JSONDecoder()
                 decoder.dateDecodingStrategy = .iso8601
 
@@ -647,23 +707,50 @@ class AuthManager: AuthServiceProtocol {
                     let created_at: Date
                 }
 
-                if let profiles = try? decoder.decode([SimpleProfile].self, from: response.data),
-                   let latestProfile = profiles.first {
-                    let homeCountry = try? await fetchUserHomeCountry(userId: latestProfile.id)
+                let response: Void
+                let profileData: Data
+
+                if let targetId = targetUserId, !targetId.isEmpty {
+                    // 指定IDのユーザーでログイン
+                    let result = try await (await supabase)
+                        .from("profiles")
+                        .select("id, display_name, created_at")
+                        .eq("id", value: targetId.lowercased())
+                        .limit(1)
+                        .execute()
+                    profileData = result.data
+                    logger.info("Dev auth: targeting user ID \(maskedId(targetId))")
+                } else {
+                    // 最新ユーザーでログイン
+                    let result = try await (await supabase)
+                        .from("profiles")
+                        .select("id, display_name, created_at")
+                        .order("created_at", ascending: false)
+                        .limit(1)
+                        .execute()
+                    profileData = result.data
+                    logger.info("Dev auth: using latest user")
+                }
+
+                if let profiles = try? decoder.decode([SimpleProfile].self, from: profileData),
+                   let profile = profiles.first {
+                    let homeCountry = try? await fetchUserHomeCountry(userId: profile.id)
                     let devUser = AppUser(
-                        id: latestProfile.id,
+                        id: profile.id,
                         email: "dev@localhost.test",
-                        createdAt: latestProfile.created_at.ISO8601Format(),
+                        createdAt: profile.created_at.ISO8601Format(),
                         homeCountry: homeCountry
                     )
                     await MainActor.run {
                         self.currentUser = devUser
                         self.isAuthenticated = true
+                        self.logger.info("Dev auth: logged in as \(profile.display_name ?? "unknown") (\(self.maskedId(profile.id)))")
                     }
                 } else {
                     await MainActor.run {
                         self.currentUser = nil
                         self.isAuthenticated = false
+                        self.logger.error("Dev auth: user not found")
                     }
                 }
             } catch {

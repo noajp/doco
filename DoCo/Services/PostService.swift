@@ -33,6 +33,12 @@ class PostService: ObservableObject {
         supabaseClient = SupabaseManager.shared.syncClient
     }
 
+    /// ユーザーIDをログ用にマスク（先頭8文字のみ表示）
+    private func maskedId(_ id: String) -> String {
+        if id.count > 8 { return "\(id.prefix(8))..." }
+        return id
+    }
+
     /// Filter out posts from private accounts that the current user doesn't follow
     private func filterPrivateAccountPosts(_ posts: [Post], privateUserIds: Set<String>) async -> [Post] {
         guard let currentUserId = AuthManager.shared.currentUser?.id else { return posts }
@@ -66,6 +72,7 @@ class PostService: ObservableObject {
                 .from("follows")
                 .select("following_id")
                 .eq("follower_id", value: userId.lowercased())
+                .eq("status", value: "accepted")
                 .execute()
 
             struct FollowRow: Decodable { let following_id: String }
@@ -85,7 +92,7 @@ class PostService: ObservableObject {
     //###########################################################################
 
     func fetchUserPosts(userId: String) async -> [Post] {
-        secureLogger.info("Fetching posts for user: \(userId)")
+        secureLogger.info("Fetching posts for user: \(maskedId(userId))")
 
         do {
             guard let userUUID = UUID(uuidString: userId) else {
@@ -93,7 +100,7 @@ class PostService: ObservableObject {
                 return []
             }
 
-            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,like_count,profiles!inner(display_name,avatar_url,userid,is_private)"
+            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,profiles!inner(display_name,avatar_url,userid,is_private)"
 
             let response = try await supabaseClient
                 .from("posts")
@@ -117,7 +124,6 @@ class PostService: ObservableObject {
                 let is_anonymous: Bool?
                 let created_at: Date
                 let expires_at: Date?
-                let like_count: Int?
                 let profiles: ProfileInfo?
 
                 struct ProfileInfo: Decodable {
@@ -138,7 +144,7 @@ class PostService: ObservableObject {
             if isTargetPrivate && !isOwnProfile {
                 let followingIds = await getFollowingIds(userId: currentUserId)
                 if !followingIds.contains(userId.lowercased()) {
-                    secureLogger.info("User \(userId) is private and not followed, returning empty")
+                    secureLogger.info("User \(maskedId(userId)) is private and not followed, returning empty")
                     return []
                 }
             }
@@ -175,15 +181,13 @@ class PostService: ObservableObject {
                     authorName: name,
                     authorId: (dbPost.is_anonymous ?? false) ? "anonymous" : dbPost.user_id.uuidString,
                     authorUserId: userid,
-                    likeCount: dbPost.like_count ?? 0,
-                    commentCount: 0,
                     isPublic: dbPost.is_public ?? true,
                     isAnonymous: dbPost.is_anonymous ?? false,
                     authorAvatarUrl: avatar
                 )
             }
 
-            secureLogger.info("Successfully fetched \(posts.count) posts for user \(userId)")
+            secureLogger.info("Successfully fetched \(posts.count) posts for user \(maskedId(userId))")
             return posts
 
         } catch {
@@ -223,7 +227,7 @@ class PostService: ObservableObject {
                 limit = 5000
             }
 
-            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,like_count,profiles!inner(display_name,avatar_url,userid,is_private)"
+            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,profiles!inner(display_name,avatar_url,userid,is_private)"
 
             let response = try await supabaseClient
                 .from("posts")
@@ -232,7 +236,7 @@ class PostService: ObservableObject {
                 .lte("latitude", value: maxLat)
                 .gte("longitude", value: minLng)
                 .lte("longitude", value: maxLng)
-                .order("like_count", ascending: false)
+                .order("created_at", ascending: false)
                 .limit(limit)
                 .execute()
 
@@ -251,8 +255,6 @@ class PostService: ObservableObject {
                 let is_anonymous: Bool?
                 let created_at: Date
                 let expires_at: Date?
-                let like_count: Int?
-                let comment_count: Int?
                 let profiles: ProfileInfo?
 
                 struct ProfileInfo: Decodable {
@@ -301,8 +303,6 @@ class PostService: ObservableObject {
                     authorName: name,
                     authorId: (dbPost.is_anonymous ?? false) ? "anonymous" : dbPost.user_id.uuidString,
                     authorUserId: userid,
-                    likeCount: dbPost.like_count ?? 0,
-                    commentCount: dbPost.comment_count ?? 0,
                     isPublic: dbPost.is_public ?? true,
                     isAnonymous: dbPost.is_anonymous ?? false,
                     authorAvatarUrl: avatar
@@ -323,7 +323,7 @@ class PostService: ObservableObject {
             }
 
             secureLogger.error("Failed to fetch posts in bounds: \(nsError.localizedDescription)")
-            self.error = nsError.localizedDescription
+            self.error = "投稿の取得に失敗しました"
         }
     }
 
@@ -401,8 +401,6 @@ class PostService: ObservableObject {
                         authorName: name,
                         authorId: (dbPost.is_anonymous ?? false) ? "anonymous" : dbPost.user_id.uuidString,
                         authorUserId: userid,
-                        likeCount: dbPost.like_count ?? 0,
-                        commentCount: dbPost.comment_count ?? 0,
                         isPublic: dbPost.is_public ?? true,
                         isAnonymous: dbPost.is_anonymous ?? false,
                         authorAvatarUrl: avatar
@@ -456,15 +454,13 @@ class PostService: ObservableObject {
         secureLogger.info("Creating post using direct insert")
 
         do {
-            // Get userId from session, fallback to AuthManager for DEBUG mode
+            // セッションから直接ユーザーIDを取得（フォールバックなし）
             let currentUserId: UUID
-            if let session = try? await supabaseClient.auth.session {
+            do {
+                let session = try await supabaseClient.auth.session
                 currentUserId = session.user.id
-            } else if let authId = AuthManager.shared.currentUser?.id,
-                      let uuid = UUID(uuidString: authId) {
-                currentUserId = uuid
-            } else {
-                secureLogger.error("No authenticated user for post creation")
+            } catch {
+                secureLogger.error("No authenticated session for post creation")
                 self.error = "認証エラー：再度ログインしてください"
                 return false
             }
@@ -564,11 +560,11 @@ class PostService: ObservableObject {
             let errorMessage = error.localizedDescription
             secureLogger.error("Failed to create post: \(errorMessage)")
 
-            // Provide more specific error messages
+            // ユーザーには汎用メッセージのみ表示（内部エラー詳細を露出しない）
             if errorMessage.contains("session") || errorMessage.contains("auth") {
                 self.error = "認証エラー：再度ログインしてください"
             } else {
-                self.error = "投稿の作成に失敗しました: \(errorMessage)"
+                self.error = "投稿の作成に失敗しました"
             }
             return false
         }
@@ -648,8 +644,6 @@ class PostService: ObservableObject {
             authorName: name,
             authorId: (dbPost.is_anonymous ?? false) ? "anonymous" : dbPost.user_id.uuidString,
             authorUserId: userid,
-            likeCount: dbPost.like_count ?? 0,
-            commentCount: dbPost.comment_count ?? 0,
             isPublic: dbPost.is_public ?? true,
             isAnonymous: dbPost.is_anonymous ?? false,
             authorAvatarUrl: avatar

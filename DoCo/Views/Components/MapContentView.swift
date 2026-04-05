@@ -23,19 +23,9 @@ struct MapContentView: View {
     @Binding var vTipPoint: CGPoint
     var hideAnnotations: Bool = false
 
-    @State private var mapCameraPosition: MapCameraPosition = .camera(
-        MapCamera(
-            centerCoordinate: LandmarkCoordinates.getCurrentLocaleCoordinate(),
-            distance: 1500,
-            heading: 0,
-            pitch: 45
-        )
-    )
+    // MapManagerのcameraPositionを直接Bindingで使用（タブ切り替え時の位置リセット防止）
 
-    @State private var selectedPOI: MKMapItem?
-    @State private var showPOISheet = false
     @State private var mapSelection: MapSelection<MKMapItem>? = nil
-    @State private var pendingFeature: MapFeature?
 
     // Debouncing for data fetching
     @State private var fetchDebounceTask: Task<Void, Never>?
@@ -50,7 +40,7 @@ struct MapContentView: View {
     //###########################################################################
 
     private var mapView: some View {
-        Map(position: $mapCameraPosition, interactionModes: .all, selection: $mapSelection) {
+        Map(position: $mapManager.cameraPosition, interactionModes: .all, selection: $mapSelection) {
             // User location marker (iOS位置情報許可に基づいて表示/非表示)
             if appSettings.isLocationAuthorized, let userLocation = locationManager.location {
                 Annotation("", coordinate: userLocation.coordinate) {
@@ -97,10 +87,6 @@ struct MapContentView: View {
         }
         .mapStyle(.hybrid(elevation: .realistic, pointsOfInterest: .all))
         .mapFeatureSelectionAccessory(.callout())
-        .mapFeatureSelectionContent { feature in
-            let _ = DispatchQueue.main.async { self.pendingFeature = feature }
-            Marker("", coordinate: CLLocationCoordinate2D())
-        }
     }
 
     //###########################################################################
@@ -212,17 +198,9 @@ struct MapContentView: View {
                 }
             }
 
-            // Temporarily disable 3D correction to prevent crashes
-            // TODO: Re-implement with safer approach
-            // let perspectiveCorrectedCenter = calculatePerspectiveCorrectedCenter(
-            //     camera: context.camera,
-            //     region: context.region
-            // )
-            // mapManager.draftPostCoordinate = perspectiveCorrectedCenter
+            // 3D perspective correction is not used (standard center coordinate is sufficient)
         }
         .onAppear {
-            locationManager.requestLocation()
-
             // 初回のみホームカントリーのランドマークに移動（タブ切り替え時は実行しない）
             guard !mapManager.hasSetInitialCamera else { return }
             mapManager.hasSetInitialCamera = true
@@ -231,7 +209,7 @@ struct MapContentView: View {
                 if let userProfile = authManager.currentUser,
                    let homeCountryCode = userProfile.homeCountry,
                    let country = CountryData.country(for: homeCountryCode) {
-                    mapCameraPosition = .camera(
+                    mapManager.cameraPosition = .camera(
                         MapCamera(
                             centerCoordinate: country.coordinate,
                             distance: 1000,
@@ -240,7 +218,7 @@ struct MapContentView: View {
                         )
                     )
                 } else if let location = locationManager.location {
-                    mapCameraPosition = .camera(
+                    mapManager.cameraPosition = .camera(
                         MapCamera(
                             centerCoordinate: location.coordinate,
                             distance: 1000,
@@ -251,7 +229,7 @@ struct MapContentView: View {
                 } else {
                     let countryCode = Locale.current.region?.identifier ?? "JP"
                     if let country = CountryData.country(for: countryCode) {
-                        mapCameraPosition = .camera(
+                        mapManager.cameraPosition = .camera(
                             MapCamera(
                                 centerCoordinate: country.coordinate,
                                 distance: 1000,
@@ -266,7 +244,7 @@ struct MapContentView: View {
         .onChange(of: mapManager.shouldUpdateMapPosition) { _, newPosition in
             if let newPosition = newPosition {
                 withAnimation(.easeInOut(duration: 0.8)) {
-                    mapCameraPosition = newPosition
+                    mapManager.cameraPosition = newPosition
                 }
                 // Reset the trigger to allow for subsequent updates
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -274,25 +252,8 @@ struct MapContentView: View {
                 }
             }
         }
-        .onChange(of: mapSelection) { _, newSelection in
-            if newSelection != nil, let feature = pendingFeature {
-                Task {
-                    let request = MKMapItemRequest(feature: feature)
-                    if let mapItem = try? await request.mapItem {
-                        selectedPOI = mapItem
-                        showPOISheet = true
-                    }
-                }
-            }
-        }
-        .sheet(isPresented: $showPOISheet, onDismiss: {
-            selectedPOI = nil
-            mapSelection = nil
-            pendingFeature = nil
-        }) {
-            if let mapItem = selectedPOI {
-                POIDetailSheet(mapItem: mapItem)
-            }
+        .onChange(of: mapSelection) { _, _ in
+            // POI選択時はコールアウトのみ表示（追加のシートは出さない）
         }
     }
 

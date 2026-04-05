@@ -33,6 +33,14 @@ class MapManager: ObservableObject {
     @Published var postOpacities: [UUID: Double] = [:]
     @Published var postClusters: [PostCluster] = []
     @Published var shouldUpdateMapPosition: MapCameraPosition?
+    @Published var cameraPosition: MapCameraPosition = .camera(
+        MapCamera(
+            centerCoordinate: LandmarkCoordinates.getCurrentLocaleCoordinate(),
+            distance: 1500,
+            heading: 0,
+            pitch: 45
+        )
+    )
     @Published var draftPostCoordinate: CLLocationCoordinate2D?
     @Published var isMapMoving: Bool = false // マップが動いているかどうか
     @Published var isCreatePostViewVisible: Bool = false // 投稿作成ビューが表示されているか
@@ -129,20 +137,12 @@ class MapManager: ObservableObject {
             return posts
 
         case .thumbnailLarge, .thumbnailSmall:
-            // Show all posts (will be rendered as thumbnails or dots based on content)
-            let highEngagement = posts.filter { !$0.isAnonymous && $0.likeCount > 0 }
-            let regular = posts.filter { $0.isAnonymous || $0.likeCount == 0 }
-
-            let sortedHighEngagement = highEngagement.sorted { $0.likeCount > $1.likeCount }.prefix(50)
-            let limitedRegular = regular.prefix(50)
-
-            return Array(sortedHighEngagement) + Array(limitedRegular)
+            // Show all posts (limited to 100)
+            return Array(posts.prefix(100))
 
         case .dot:
             // Show limited posts as dots
-            let highEngagement = posts.filter { !$0.isAnonymous && $0.likeCount > 0 }
-            let sortedHighEngagement = highEngagement.sorted { $0.likeCount > $1.likeCount }.prefix(30)
-            return Array(sortedHighEngagement)
+            return Array(posts.filter { !$0.isAnonymous }.prefix(30))
 
         case .cluster:
             // No individual posts, only clusters
@@ -185,6 +185,7 @@ class MapManager: ObservableObject {
             span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
         )
         self.region = initialRegion
+        self.cameraPosition = .region(initialRegion)
         self.shouldUpdateMapPosition = MapCameraPosition.region(initialRegion)
     }
 
@@ -316,6 +317,7 @@ class MapManager: ObservableObject {
         )
 
         self.region = newRegion
+        self.cameraPosition = .region(newRegion)
 
         if Thread.isMainThread {
             self.shouldUpdateMapPosition = MapCameraPosition.region(newRegion)

@@ -65,10 +65,13 @@ final class SearchViewModel: ObservableObject {
 
             logger.info("Received \(results.count) search results")
 
-            // Filter out current user
+            // Filter out current user and blocked users
             if let currentUserId = authManager.currentUser?.id {
-                searchResults = results.filter { $0.id.lowercased() != currentUserId.lowercased() }
-                logger.info("Filtered to \(searchResults.count) results (excluded current user)")
+                searchResults = results.filter {
+                    $0.id.lowercased() != currentUserId.lowercased() &&
+                    !BlockService.shared.isBlocked(userId: $0.id)
+                }
+                logger.info("Filtered to \(searchResults.count) results (excluded current user and blocked)")
             } else {
                 searchResults = results
                 logger.info("Showing all \(searchResults.count) results")

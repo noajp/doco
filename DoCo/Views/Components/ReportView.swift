@@ -1,6 +1,6 @@
 //======================================================================
 // MARK: - ReportView.swift
-// Purpose: Generic report sheet for posts, comments, and users
+// Purpose: Generic report sheet for posts and users
 // Path: DoCo/Views/Components/ReportView.swift
 //======================================================================
 
@@ -14,7 +14,7 @@ import SwiftUI
 //###########################################################################
 
 struct ReportView: View {
-    let targetType: String // "post", "comment", or "user"
+    let targetType: String // "post" or "user"
     let targetId: String
 
     @EnvironmentObject var reportService: ReportService
@@ -30,7 +30,6 @@ struct ReportView: View {
     private var targetLabel: String {
         switch targetType {
         case "post": return "Post"
-        case "comment": return "Comment"
         case "user": return "User"
         default: return "Content"
         }

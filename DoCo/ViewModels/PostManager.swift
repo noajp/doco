@@ -19,7 +19,6 @@ class PostManager: PostServiceProtocol {
 
     // MARK: - Dependencies
     private let postService: PostService
-    private let likeService: SupabaseService
     private let authService: any AuthServiceProtocol
     private var cancellables = Set<AnyCancellable>()
 
@@ -29,15 +28,13 @@ class PostManager: PostServiceProtocol {
     private convenience init() {
         self.init(
             postService: PostService.shared,
-            likeService: SupabaseService.shared,
             authService: AuthManager.shared
         )
     }
 
     /// Initialize with injected dependencies (testing use)
-    init(postService: PostService, likeService: SupabaseService, authService: any AuthServiceProtocol) {
+    init(postService: PostService, authService: any AuthServiceProtocol) {
         self.postService = postService
-        self.likeService = likeService
         self.authService = authService
 
         // Observe PostService's published properties
@@ -129,15 +126,6 @@ class PostManager: PostServiceProtocol {
 
     func deletePost(_ postId: UUID) async -> Bool {
         return await postService.deletePost(postId)
-    }
-
-    // MARK: - Like Operations
-
-    func toggleLike(for postId: UUID) async -> Bool {
-        guard let userIdString = authService.currentUser?.id else {
-            return false
-        }
-        return await likeService.toggleLike(postId: postId, userId: userIdString)
     }
 
     func updatePosts(_ newPosts: [Post]) {

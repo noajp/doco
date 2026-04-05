@@ -134,6 +134,8 @@ class FollowManager: ObservableObject {
 
     func invalidateCache(for userId: String) {
         followStatusCache.removeValue(forKey: userId)
+        followStatusCache.removeValue(forKey: userId.lowercased())
+        followStatusCache.removeValue(forKey: userId.uppercased())
         logger.info("Follow status cache invalidated for user: \(userId)")
     }
 

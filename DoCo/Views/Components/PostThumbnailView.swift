@@ -113,8 +113,6 @@ struct PostThumbnailView: View {
                     text: "",
                     authorName: "TestUser",
                     authorId: "user1",
-                    likeCount: 5,
-                    commentCount: 2,
                     isPublic: true,
                     isAnonymous: false
                 )
@@ -133,8 +131,6 @@ struct PostThumbnailView: View {
                     text: "Check out this view!",
                     authorName: "TestUser2",
                     authorId: "user2",
-                    likeCount: 10,
-                    commentCount: 3,
                     isPublic: true,
                     isAnonymous: false
                 )

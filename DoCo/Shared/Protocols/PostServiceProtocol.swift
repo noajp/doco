@@ -25,7 +25,6 @@ protocol PostServiceProtocol: ObservableObject {
     ) async throws
 
     func deletePost(_ postId: UUID) async -> Bool
-    func toggleLike(for postId: UUID) async -> Bool
     func updatePosts(_ newPosts: [Post])
 }
 

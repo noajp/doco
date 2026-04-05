@@ -27,7 +27,6 @@ struct ContentModerationPolicyView: View {
                 Users can report objectionable content through several methods:
 
                 • Post Reporting: Tap the menu icon (•••) on any post and select "Report Post"
-                • Comment Reporting: Long-press any comment and select "Report Comment"
                 • User Reporting: Visit a user's profile, tap the menu icon, and select "Report User"
 
                 All reports are confidential. The reported user will not know who submitted the report.
@@ -38,7 +37,6 @@ struct ContentModerationPolicyView: View {
                 sectionBody("""
                 You can block any user to prevent them from:
                 • Seeing your posts on the map
-                • Commenting on your content
                 • Viewing your profile
                 • Following you
 

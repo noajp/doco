@@ -181,15 +181,11 @@ final class CertificatePinning: NSObject {
             }
         }
 
-        // If pinning fails but system validation passed, log warning and allow connection
-        // This prevents app breakage when certificates rotate before app update
-        // In production, this should trigger an alert to update pinned certificates
-        SecureLogger.shared.warning("Certificate pinning failed for \(domain), but system validation passed. Consider updating pinned certificates.")
-        reportPinningFailure(host: domain, reason: "Pinned certificate/key mismatch - falling back to system validation")
-
-        // Allow connection with system validation as fallback (prevents complete app failure)
-        // This is a security trade-off: we prefer availability over strict pinning
-        return performSystemValidation(serverTrust)
+        // ピンニング失敗時は接続を拒否（フォールバックなし）
+        // 証明書ローテーション時はアプリ更新でピンを更新する
+        SecureLogger.shared.error("Certificate pinning failed for \(domain). Connection rejected.")
+        reportPinningFailure(host: domain, reason: "Pinned certificate/key mismatch - connection rejected")
+        return false
     }
 
     private func getCertificateChain(from serverTrust: SecTrust) -> [SecCertificate]? {

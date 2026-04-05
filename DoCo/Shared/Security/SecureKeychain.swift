@@ -327,10 +327,46 @@ final class SecureKeychain {
 
     // MARK: - Encryption Methods
 
+    /// キーごとのランダム暗号鍵をKeychainから取得（なければ生成して保存）
+    private func getOrCreateEncryptionKey(for key: String) throws -> SymmetricKey {
+        let account = "encryption_key_\(key)"
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: account,
+            kSecAttrService as String: serviceIdentifier + ".enckeys",
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+
+        if status == errSecSuccess, let keyData = result as? Data {
+            return SymmetricKey(data: keyData)
+        }
+
+        // ランダム鍵を生成
+        let newKey = SymmetricKey(size: .bits256)
+        let keyData = newKey.withUnsafeBytes { Data($0) }
+
+        let addQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: account,
+            kSecAttrService as String: serviceIdentifier + ".enckeys",
+            kSecValueData as String: keyData,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+
+        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+        guard addStatus == errSecSuccess else {
+            throw KeychainError.encryptionFailed
+        }
+
+        return newKey
+    }
+
     private func encryptData(_ data: Data, for key: String) throws -> Data {
-        // Generate a unique encryption key based on the keychain key
-        let keyData = key.data(using: .utf8)!
-        let symmetricKey = SymmetricKey(data: SHA256.hash(data: keyData))
+        let symmetricKey = try getOrCreateEncryptionKey(for: key)
 
         // Encrypt using AES-GCM
         let sealedBox = try AES.GCM.seal(data, using: symmetricKey)
@@ -343,9 +379,7 @@ final class SecureKeychain {
     }
 
     private func decryptData(_ encryptedData: Data, for key: String) throws -> Data {
-        // Regenerate the same encryption key
-        let keyData = key.data(using: .utf8)!
-        let symmetricKey = SymmetricKey(data: SHA256.hash(data: keyData))
+        let symmetricKey = try getOrCreateEncryptionKey(for: key)
 
         // Decrypt using AES-GCM
         let sealedBox = try AES.GCM.SealedBox(combined: encryptedData)

@@ -24,8 +24,8 @@ final class AdvancedLogger: ObservableObject {
         static let maxRecentLogs = 1000
         static let maxPerformanceMetrics = 500
         static let logRetentionDays = 7
-        static let enableFileLogging = false // TEMPORARILY DISABLED FOR CRASH DEBUGGING
-        static let enablePerformanceTracking = false // TEMPORARILY DISABLED FOR CRASH DEBUGGING
+        static let enableFileLogging = false
+        static let enablePerformanceTracking = false
     }
 
     // MARK: - Core Properties
@@ -557,7 +557,9 @@ final class AdvancedLogger: ObservableObject {
             logFileHandle?.seekToEndOfFile()
 
         } catch {
+            #if DEBUG
             print("Failed to setup file logging: \(error)")
+            #endif
         }
     }
 
@@ -600,7 +602,9 @@ final class AdvancedLogger: ObservableObject {
                 }
             }
         } catch {
+            #if DEBUG
             print("Failed to cleanup old logs: \(error)")
+            #endif
         }
     }
 

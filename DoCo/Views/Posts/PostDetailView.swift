@@ -1,6 +1,6 @@
 //======================================================================
 // MARK: - PostDetailView.swift
-// Purpose: Instagram-style post detail view with like, comment, and delete
+// Purpose: Instagram-style post detail view with delete
 // Path: DoCo/Views/Posts/PostDetailView.swift
 //======================================================================
 
@@ -11,11 +11,8 @@ struct PostDetailView: View {
     let post: Post
     @Binding var isPresented: Bool
     @EnvironmentObject var authManager: AuthManager
-    @EnvironmentObject var likeService: LikeService
-    @EnvironmentObject var commentService: CommentService
     @State private var showingDeleteAlert = false
     @State private var showingOptions = false
-    @State private var showingComments = false
     @State private var showingReport = false
     @State private var cachedImage: UIImage?
 
@@ -75,11 +72,6 @@ struct PostDetailView: View {
                             }
                         }
 
-                        // Action buttons (like, comment)
-                        actionButtonsView
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
-
                         // Caption
                         if !post.text.isEmpty {
                             HStack(alignment: .top, spacing: 8) {
@@ -118,13 +110,6 @@ struct PostDetailView: View {
                         .foregroundColor(.white)
                 }
             }
-        }
-        .sheet(isPresented: $showingComments) {
-            CommentView(post: post)
-                .environmentObject(commentService)
-                .environmentObject(authManager)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingReport) {
             ReportView(targetType: "post", targetId: post.id.uuidString)
@@ -224,31 +209,6 @@ struct PostDetailView: View {
         }
     }
 
-    // MARK: - Action Buttons
-    private var actionButtonsView: some View {
-        HStack(spacing: 16) {
-            // Like button
-            Button(action: {
-                handleLike()
-            }) {
-                Image(systemName: likeService.isLiked(post.id) ? "heart.fill" : "heart")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundColor(likeService.isLiked(post.id) ? .red : .white)
-            }
-
-            // Comment button
-            Button(action: {
-                showingComments = true
-            }) {
-                Image(systemName: "bubble.right")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundColor(.white)
-            }
-
-            Spacer()
-        }
-    }
-
     // MARK: - Actions
     private func navigateToLocation() {
         // Post notification to move map to this location
@@ -263,15 +223,6 @@ struct PostDetailView: View {
 
         // Close the detail view
         isPresented = false
-    }
-
-    private func handleLike() {
-        guard let userId = authManager.currentUser?.id else { return }
-        let newState = likeService.toggleLike(for: post, userId: userId)
-        if newState {
-            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-            impactFeedback.impactOccurred()
-        }
     }
 
     private func deletePost() async {

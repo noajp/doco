@@ -23,9 +23,6 @@ struct RLSVerification {
         // 投稿テーブルのRLSテスト
         allTestsPassed = await testPostsRLS() && allTestsPassed
         
-        // いいねテーブルのRLSテスト
-        allTestsPassed = await testLikesRLS() && allTestsPassed
-        
         if allTestsPassed {
             secureLogger.info("✅ All RLS policy tests passed")
         } else {
@@ -79,27 +76,6 @@ struct RLSVerification {
         }
     }
     
-    /// いいねテーブルのRLS検証
-    private func testLikesRLS() async -> Bool {
-        secureLogger.info("Testing likes RLS policies")
-        
-        do {
-            // いいね情報の取得テスト（パブリック投稿のみ）
-            let likes: [String] = try await supabase
-                .from("likes")
-                .select("id")
-                .execute()
-                .value
-            
-            secureLogger.info("Accessible likes: \(likes.count)")
-            return true
-            
-        } catch {
-            secureLogger.securityEvent("Likes RLS test failed", details: ["error": error.localizedDescription])
-            return false
-        }
-    }
-    
     /// 管理者向け：データベースセキュリティ状況の詳細チェック
     func performSecurityAudit() async {
         secureLogger.securityEvent("Starting database security audit")
@@ -117,7 +93,7 @@ struct RLSVerification {
     private func checkRLSStatus() async {
         secureLogger.info("Checking RLS status for all tables")
         
-        let tables = ["profiles", "posts", "likes", "comments", "follows"]
+        let tables = ["profiles", "posts", "follows", "notifications", "reports", "user_blocks"]
         for table in tables {
             // 実際の実装では、Supabaseの管理APIを使用してRLS状況を確認
             secureLogger.info("Table \(table): RLS should be enabled")

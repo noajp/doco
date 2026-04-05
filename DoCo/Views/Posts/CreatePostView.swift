@@ -261,16 +261,11 @@ struct CreatePostView: View {
 
     private var postActionButton: some View {
         Button(action: {
-            print("🟢 POST BUTTON TAPPED")
-            print("🟢 hasImage=\(viewModel.selectedImageData != nil), textLength=\(viewModel.postText.count), weightedCount=\(viewModel.weightedCharacterCount)")
-
             // 画像がある場合はテキストなしでもOK
             let hasValidContent = viewModel.selectedImageData != nil || (!viewModel.postText.isEmpty && viewModel.weightedCharacterCount <= 60)
             guard hasValidContent else {
-                print("🔴 POST validation failed - no valid content")
                 return
             }
-            print("🟢 Validation passed, calling createPost()")
             createPost()
         }) {
             Text("POST")
@@ -282,9 +277,6 @@ struct CreatePostView: View {
         .background(simpleWhiteBackground)
         .clipShape(Capsule())
         .disabled(false)
-        .onTapGesture {
-            print("🟡 POST onTapGesture fired (this means tap IS reaching the view)")
-        }
     }
 
     private var simpleWhiteBackground: some View {
@@ -721,8 +713,6 @@ struct CreatePostView: View {
     //###########################################################################
 
     private func createPost() {
-        print("🟢 createPost() called")
-
         // Capture values before closing UI
         let text = viewModel.postText
         let privacy = viewModel.selectedPrivacyType
@@ -746,9 +736,9 @@ struct CreatePostView: View {
                     locationName: locationName,
                     isAnonymous: privacy == .anonymous
                 )
-                print("🟢 Post created successfully")
+                logger.info("Post created successfully")
             } catch {
-                print("🔴 Failed to create post: \(error.localizedDescription)")
+                logger.error("Failed to create post: \(error.localizedDescription)")
             }
         }
     }

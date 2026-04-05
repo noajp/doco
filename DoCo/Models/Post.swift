@@ -15,9 +15,6 @@ struct Post: Identifiable, Equatable, Hashable, Codable {
     let authorId: String
     let authorUserId: String? // @username用のユーザーID
     let authorAvatarUrl: String?
-    var likeCount: Int = 0
-    var commentCount: Int = 0
-    var isLikedByMe: Bool = false
     var isPublic: Bool = true
     var isAnonymous: Bool = false
     
@@ -70,8 +67,6 @@ struct Post: Identifiable, Equatable, Hashable, Codable {
         authorName: String,
         authorId: String,
         authorUserId: String? = nil,
-        likeCount: Int = 0,
-        commentCount: Int = 0,
         isPublic: Bool = true,
         isAnonymous: Bool = false,
         authorAvatarUrl: String? = nil
@@ -88,8 +83,6 @@ struct Post: Identifiable, Equatable, Hashable, Codable {
         self.authorId = authorId
         self.authorUserId = authorUserId
         self.authorAvatarUrl = authorAvatarUrl
-        self.likeCount = likeCount
-        self.commentCount = commentCount
         self.isPublic = isPublic
         self.isAnonymous = isAnonymous
     }
@@ -104,8 +97,6 @@ struct Post: Identifiable, Equatable, Hashable, Codable {
         case text = "content"
         case authorId = "user_id"
         case authorUserId = "author_userid"
-        case likeCount = "like_count"
-        case commentCount = "comment_count"
         case isPublic = "is_public"
         case isAnonymous = "is_anonymous"
         case latitude
@@ -122,8 +113,6 @@ struct Post: Identifiable, Equatable, Hashable, Codable {
         text = try container.decode(String.self, forKey: .text)
         authorId = try container.decode(String.self, forKey: .authorId)
         authorUserId = try container.decodeIfPresent(String.self, forKey: .authorUserId)
-        likeCount = try container.decodeIfPresent(Int.self, forKey: .likeCount) ?? 0
-        commentCount = try container.decodeIfPresent(Int.self, forKey: .commentCount) ?? 0
         isPublic = try container.decodeIfPresent(Bool.self, forKey: .isPublic) ?? true
         isAnonymous = try container.decodeIfPresent(Bool.self, forKey: .isAnonymous) ?? false
         
@@ -147,8 +136,6 @@ struct Post: Identifiable, Equatable, Hashable, Codable {
         try container.encode(text, forKey: .text)
         try container.encode(authorId, forKey: .authorId)
         try container.encodeIfPresent(authorUserId, forKey: .authorUserId)
-        try container.encode(likeCount, forKey: .likeCount)
-        try container.encode(commentCount, forKey: .commentCount)
         try container.encode(isPublic, forKey: .isPublic)
         try container.encode(isAnonymous, forKey: .isAnonymous)
         try container.encode(latitude, forKey: .latitude)
@@ -169,8 +156,6 @@ struct Post: Identifiable, Equatable, Hashable, Codable {
                lhs.authorId == rhs.authorId &&
                lhs.authorUserId == rhs.authorUserId &&
                lhs.authorAvatarUrl == rhs.authorAvatarUrl &&
-               lhs.likeCount == rhs.likeCount &&
-               lhs.isLikedByMe == rhs.isLikedByMe &&
                lhs.isAnonymous == rhs.isAnonymous
     }
 

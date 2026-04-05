@@ -24,14 +24,13 @@ struct TabBarProfileView: View {
     @StateObject private var viewModel: MyPageViewModel
     @EnvironmentObject var authManager: AuthManager
     @EnvironmentObject var followManager: FollowManager
-    @EnvironmentObject var likeService: LikeService
-    // @EnvironmentObject var commentService: CommentService
     @EnvironmentObject var blockService: BlockService
     @EnvironmentObject var notificationService: NotificationService
     @State private var showingEditProfile = false
     @State private var showingSettings = false
     @State private var showingAuth = false
     @State private var isFollowing = false
+    @State private var isPendingFollow = false
     @State private var isLoadingFollow = false
     @State private var isLoadingProfile = true
     @State private var showingProfileOptions = false
@@ -95,14 +94,46 @@ struct TabBarProfileView: View {
                         followingCount: viewModel.followingCount,
                         isOwnProfile: isOwnProfile,
                         isFollowing: isFollowing,
+                        isPendingFollow: isPendingFollow,
+                        isBlocked: userId.map { blockService.isBlocked(userId: $0) } ?? false,
                         isLoadingFollow: isLoadingFollow,
                         selectedUserIdForProfile: $selectedUserIdForProfile,
                         onFollowToggle: {
                             Task {
                                 await toggleFollow()
                             }
+                        },
+                        onUnblock: {
+                            Task {
+                                if let uid = userId {
+                                    let success = await blockService.unblockUser(userId: uid)
+                                    if success {
+                                        await loadProfile()
+                                    }
+                                }
+                            }
                         }
                     )
+
+                    // 非公開アカウント＋未フォローの場合は投稿を表示しない
+                    if !isOwnProfile && viewModel.userProfile?.isPrivate == true && !isFollowing {
+                        VStack(spacing: 16) {
+                            Spacer()
+                                .frame(height: 40)
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 40))
+                                .foregroundColor(.white.opacity(0.4))
+                            Text("This account is private")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.8))
+                            Text("Follow this account to see their posts.")
+                                .font(.system(size: 14))
+                                .foregroundColor(.white.opacity(0.5))
+                                .multilineTextAlignment(.center)
+                            Spacer()
+                        }
+                        .frame(maxWidth: .infinity)
+                    } else {
 
                     // Content Tab Selector
                     ProfileContentTabBar(selectedTab: $selectedContentTab)
@@ -182,6 +213,8 @@ struct TabBarProfileView: View {
                         }
                     }
                 }
+
+                    } // Close else (public or following)
             }
             .opacity(isLoadingProfile ? 0 : 1)
         }
@@ -275,7 +308,7 @@ struct TabBarProfileView: View {
                 }
             }
         } message: {
-            Text("Are you sure you want to block this user? You will no longer see their posts or comments, and they will not be able to see yours.")
+            Text("Are you sure you want to block this user? You will no longer see their posts, and they will not be able to see yours.")
         }
         .sheet(isPresented: $showingReport) {
             if let targetId = userId {
@@ -344,6 +377,7 @@ struct TabBarProfileView: View {
             // Check follow status if viewing someone else's profile
             if !isOwnProfile {
                 isFollowing = await followManager.isFollowing(userId: targetUserId)
+                isPendingFollow = await SupabaseService.shared.isPendingFollow(userId: targetUserId)
             }
         } else {
             // Otherwise load current user's data
@@ -385,6 +419,7 @@ struct TabBarProfileView: View {
 
         if success {
             isFollowing = await followManager.isFollowing(userId: targetUserId)
+            isPendingFollow = await SupabaseService.shared.isPendingFollow(userId: targetUserId)
             // Refresh follower/following counts from DB
             await viewModel.refreshCounts(userId: targetUserId)
         }
@@ -461,16 +496,6 @@ struct TextPostRow: View {
                     .foregroundColor(.white.opacity(0.4))
 
                 Spacer()
-
-                if post.likeCount > 0 {
-                    HStack(spacing: 3) {
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: 10))
-                        Text("\(post.likeCount)")
-                    }
-                    .font(.system(size: 12))
-                    .foregroundColor(.white.opacity(0.4))
-                }
             }
         }
         .padding(.horizontal, 16)
@@ -487,9 +512,12 @@ struct ProfileHeaderView: View {
     let followingCount: Int
     let isOwnProfile: Bool
     let isFollowing: Bool
+    let isPendingFollow: Bool
+    let isBlocked: Bool
     let isLoadingFollow: Bool
     @Binding var selectedUserIdForProfile: String?
     let onFollowToggle: () -> Void
+    var onUnblock: (() -> Void)? = nil
 
     private let headerHeight: CGFloat = 120
 
@@ -527,6 +555,7 @@ struct ProfileHeaderView: View {
             .frame(height: headerHeight)
 
             // Avatar (overlapping header bottom, Twitter style)
+            // Avatar (overlapping header)
             HStack {
                 Circle()
                     .fill(MinimalDesign.Colors.secondaryBackground)
@@ -545,7 +574,7 @@ struct ProfileHeaderView: View {
                                 }
                             } else {
                                 Text(userProfile?.displayName?.prefix(1).uppercased() ?? "?")
-                                    .font(.system(size: 26, weight: .bold))
+                                    .font(.system(size: 28, weight: .bold))
                                     .foregroundColor(.white.opacity(0.7))
                             }
                         }
@@ -555,32 +584,102 @@ struct ProfileHeaderView: View {
                             .stroke(MinimalDesign.Colors.background, lineWidth: 3)
                     )
                 Spacer()
+
+                // Follow/Blocking button (in avatar row, only for other users)
+                if !isOwnProfile {
+                    if isBlocked {
+                        Button(action: { onUnblock?() }) {
+                            Text("Blocking")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(width: 110)
+                                .padding(.vertical, 7)
+                                .background(
+                                    Capsule()
+                                        .fill(Color.red)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .offset(y: 20)
+                    } else {
+                        Button(action: onFollowToggle) {
+                            HStack(spacing: 4) {
+                                if isLoadingFollow {
+                                    ProgressView()
+                                        .progressViewStyle(CircularProgressViewStyle())
+                                        .scaleEffect(0.7)
+                                } else {
+                                    Text(isFollowing ? "Following" : (isPendingFollow ? "Requested" : "Follow"))
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
+                            }
+                            .foregroundColor((isFollowing || isPendingFollow) ? .white : .black)
+                            .frame(width: 110)
+                            .padding(.vertical, 7)
+                            .background(
+                                Capsule()
+                                    .fill((isFollowing || isPendingFollow) ? Color.black : Color.white)
+                                    .overlay(
+                                        Capsule()
+                                            .stroke((isFollowing || isPendingFollow) ? Color.white.opacity(0.3) : Color.clear, lineWidth: 1)
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isLoadingFollow)
+                        .offset(y: 20)
+                    }
+                }
             }
             .padding(.horizontal, 16)
             .offset(y: -40)
             .padding(.bottom, -40)
 
-            // Name + @username
-            VStack(alignment: .leading, spacing: 2) {
-                if let displayName = userProfile?.displayName {
-                    HStack(spacing: 4) {
-                        Text(displayName)
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(.white)
-                        if userProfile?.isPrivate == true {
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 12))
-                                .foregroundColor(.white.opacity(0.6))
+            // Name + Stats (same row)
+            HStack(alignment: .top) {
+                // Left: Name + @username
+                VStack(alignment: .leading, spacing: 2) {
+                    if let displayName = userProfile?.displayName {
+                        HStack(spacing: 4) {
+                            Text(displayName)
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(.white)
+                            if userProfile?.isPrivate == true {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.white.opacity(0.6))
+                            }
                         }
                     }
+                    if let userid = userProfile?.userid, !userid.isEmpty {
+                        Text("@\(userid)")
+                            .font(.system(size: 13))
+                            .foregroundColor(.white.opacity(0.5))
+                    }
                 }
-                if let userid = userProfile?.userid, !userid.isEmpty {
-                    Text("@\(userid)")
-                        .font(.system(size: 13))
-                        .foregroundColor(.white.opacity(0.5))
+
+                Spacer()
+
+                // Right: Stats
+                HStack(spacing: 14) {
+                    StatView(count: postsCount, label: "posts")
+
+                    if let profileUserId = userId ?? userProfile?.id {
+                        NavigationLink(destination: FollowListView(userId: profileUserId, listType: .followers, selectedUserIdForProfile: $selectedUserIdForProfile)) {
+                            StatView(count: followersCount, label: "followers")
+                        }
+                        .buttonStyle(PlainButtonStyle())
+
+                        NavigationLink(destination: FollowListView(userId: profileUserId, listType: .following, selectedUserIdForProfile: $selectedUserIdForProfile)) {
+                            StatView(count: followingCount, label: "following")
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        StatView(count: followersCount, label: "followers")
+                        StatView(count: followingCount, label: "following")
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.top, 4)
 
@@ -595,68 +694,11 @@ struct ProfileHeaderView: View {
                     .padding(.top, 6)
             }
 
-            // Stats row
-            HStack(spacing: 0) {
-                StatView(count: postsCount, label: "posts")
-                    .frame(maxWidth: .infinity)
 
-                if let profileUserId = userId ?? userProfile?.id {
-                    NavigationLink(destination: FollowListView(userId: profileUserId, listType: .followers, selectedUserIdForProfile: $selectedUserIdForProfile)) {
-                        StatView(count: followersCount, label: "followers")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(PlainButtonStyle())
 
-                    NavigationLink(destination: FollowListView(userId: profileUserId, listType: .following, selectedUserIdForProfile: $selectedUserIdForProfile)) {
-                        StatView(count: followingCount, label: "following")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                } else {
-                    StatView(count: followersCount, label: "followers")
-                        .frame(maxWidth: .infinity)
-                    StatView(count: followingCount, label: "following")
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-
-            // Follow button (only for other users)
-            VStack {
-
-                // Follow Button — Liquid Glass (only for other users)
-                if !isOwnProfile {
-                    Button(action: onFollowToggle) {
-                        HStack(spacing: 4) {
-                            if isLoadingFollow {
-                                ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle())
-                                    .scaleEffect(0.7)
-                            } else {
-                                Text(isFollowing ? "Following" : "Follow")
-                                    .font(.system(size: 14, weight: .semibold))
-                            }
-                        }
-                        .foregroundColor(isFollowing ? .white : .black)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(isFollowing ? Color.black : Color.white)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(isFollowing ? Color.white.opacity(0.3) : Color.clear, lineWidth: 1)
-                                )
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isLoadingFollow)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 16)
+            // Bottom spacing
+            Spacer()
+                .frame(height: 16)
         }
     }
 
@@ -774,11 +816,8 @@ struct PhotoGridItem: View {
 // MARK: - Post Detail Sheet
 struct PostDetailSheet: View {
     let post: Post
-    @EnvironmentObject var likeService: LikeService
-    // @EnvironmentObject var commentService: CommentService
     @EnvironmentObject var authManager: AuthManager
     @Environment(\.dismiss) private var dismiss
-    // @State private var showingComments = false
     @State private var cachedImage: UIImage?
     @State private var showingOptions = false
     @State private var showingDeleteAlert = false
@@ -947,22 +986,6 @@ struct PostDetailSheet: View {
                             )
                     }
 
-                    // Action buttons (like, comment)
-                    HStack(spacing: 16) {
-                        Spacer()
-
-                        // Like button
-                        Button(action: {
-                            handleLike()
-                        }) {
-                            Image(systemName: likeService.isLiked(post.id) ? "heart.fill" : "heart")
-                                .font(.system(size: 20, weight: .regular))
-                                .foregroundColor(likeService.isLiked(post.id) ? .red : .white)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-
                     // Caption
                     if !post.text.isEmpty {
                         HStack(alignment: .top, spacing: 8) {
@@ -1037,19 +1060,6 @@ struct PostDetailSheet: View {
                 }
             }
 
-            // commentService.loadComments(for: post.id)
-            Task {
-                await likeService.loadLikes(for: post.id, userId: authManager.currentUser?.id)
-            }
-        }
-    }
-
-    private func handleLike() {
-        guard let userId = authManager.currentUser?.id else { return }
-        let newState = likeService.toggleLike(for: post, userId: userId)
-        if newState {
-            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-            impactFeedback.impactOccurred()
         }
     }
 
