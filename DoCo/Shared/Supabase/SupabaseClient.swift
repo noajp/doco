@@ -34,7 +34,23 @@ class SupabaseManager {
             return
         }
         let key = SecureConfig.shared.supabaseAnonKey
-        _client = SupabaseClient(supabaseURL: url, supabaseKey: key)
+
+        // Wire certificate pinning into every Supabase network call
+        // (auth, database, storage, functions). Without this, the pinning
+        // code in Shared/Security/CertificatePinning.swift is unreachable
+        // and all traffic falls back to the system trust store, which is
+        // defeatable by any CA that the user (or an attacker with the
+        // right to install a profile) has added to the device.
+        //
+        // In DEBUG builds CertificatePinning's configuration disables the
+        // pinning check (see PinningConfiguration.development), so local
+        // TLS-inspecting proxies (Charles, mitmproxy) continue to work
+        // during development.
+        let pinnedSession = CertificatePinning.createSecureURLSession()
+        let options = SupabaseClientOptions(
+            global: SupabaseClientOptions.GlobalOptions(session: pinnedSession)
+        )
+        _client = SupabaseClient(supabaseURL: url, supabaseKey: key, options: options)
     }
 
     var client: SupabaseClient {
