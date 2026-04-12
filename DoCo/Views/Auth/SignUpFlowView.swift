@@ -104,6 +104,10 @@ struct SignUpStep1View: View {
     let onSuccess: (Session) -> Void
     let onError: (String) -> Void
 
+    // Raw nonce for the current Apple Sign-Up request.
+    // Generated when the request is created and consumed when exchanging the id token.
+    @State private var currentNonce: String?
+
     private let customBlack = MinimalDesign.Colors.background
 
     var body: some View {
@@ -128,6 +132,16 @@ struct SignUpStep1View: View {
             VStack(spacing: 16) {
                 SignInWithAppleButton(.signUp) { request in
                     request.requestedScopes = [.fullName, .email]
+                    // Bind request to a fresh nonce so the resulting idToken
+                    // cannot be replayed against our Supabase backend.
+                    do {
+                        let rawNonce = try AuthManager.generateRandomNonce()
+                        currentNonce = rawNonce
+                        request.nonce = AuthManager.sha256Hash(rawNonce)
+                    } catch {
+                        SecureLogger.shared.error("Failed to generate nonce: \(error.localizedDescription)")
+                        currentNonce = nil
+                    }
                 } onCompletion: { result in
                     Task {
                         await handleAppleSignUp(result)
@@ -164,11 +178,23 @@ struct SignUpStep1View: View {
                 return
             }
 
+            // A nonce MUST be bound to this token exchange. If it is missing we
+            // cannot prove the idToken was issued in response to our request,
+            // so we refuse to sign up rather than accept a replayable token.
+            guard let rawNonce = currentNonce else {
+                SecureLogger.shared.error("Missing nonce for Apple Sign Up - aborting")
+                onError("Sign up failed. Please try again.")
+                return
+            }
+            // Invalidate the nonce so it cannot be reused by a subsequent callback.
+            currentNonce = nil
+
             do {
                 let session = try await supabase.auth.signInWithIdToken(
                     credentials: .init(
                         provider: .apple,
-                        idToken: identityTokenString
+                        idToken: identityTokenString,
+                        nonce: rawNonce
                     )
                 )
 

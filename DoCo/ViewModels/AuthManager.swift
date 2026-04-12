@@ -355,11 +355,22 @@ class AuthManager: AuthServiceProtocol {
     }
 
     private func randomNonceString(length: Int = 32) throws -> String {
+        return try AuthManager.generateRandomNonce(length: length)
+    }
+
+    private func sha256(_ input: String) -> String {
+        return AuthManager.sha256Hash(input)
+    }
+
+    /// Generate a cryptographically secure random nonce string.
+    /// Exposed as `static` so SwiftUI-based Apple Sign-In flows (SignInView, SignUpFlowView)
+    /// can reuse the same implementation and avoid nonce-less token exchange.
+    static func generateRandomNonce(length: Int = 32) throws -> String {
         precondition(length > 0)
         var randomBytes = [UInt8](repeating: 0, count: length)
         let errorCode = SecRandomCopyBytes(kSecRandomDefault, randomBytes.count, &randomBytes)
         guard errorCode == errSecSuccess else {
-            logger.error("SecRandomCopyBytes failed with OSStatus \(errorCode)")
+            SecureLogger.shared.error("SecRandomCopyBytes failed with OSStatus \(errorCode)")
             throw AuthError.unknown("セキュアなノンス生成に失敗しました。再度お試しください")
         }
 
@@ -370,7 +381,9 @@ class AuthManager: AuthServiceProtocol {
         return String(nonce)
     }
 
-    private func sha256(_ input: String) -> String {
+    /// SHA-256 hash helper used to bind a raw nonce to the Apple ID token request.
+    /// Exposed for reuse by SwiftUI sign-in flows.
+    static func sha256Hash(_ input: String) -> String {
         let inputData = Data(input.utf8)
         let hashedData = SHA256.hash(data: inputData)
         let hashString = hashedData.compactMap {
@@ -413,69 +426,43 @@ class AuthManager: AuthServiceProtocol {
 
         let client = await supabase
 
-        // Delete in order of dependencies
-        // 1. Delete notifications
-        try await client
-            .from("notifications")
-            .delete()
-            .or("recipient_id.eq.\(userId),actor_id.eq.\(userId)")
-            .execute()
-
-        // 2. Delete likes by user
-        try await client
-            .from("likes")
-            .delete()
-            .eq("user_id", value: userId)
-            .execute()
-
-        // 3. Delete comments by user
-        try await client
-            .from("comments")
-            .delete()
-            .eq("user_id", value: userId)
-            .execute()
-
-        // 4. Delete follows (both directions)
-        try await client
-            .from("follows")
-            .delete()
-            .or("follower_id.eq.\(userId),following_id.eq.\(userId)")
-            .execute()
-
-        // 5. Get user's post IDs
-        let postsResponse = try await client
-            .from("posts")
-            .select("id")
-            .eq("user_id", value: userId)
-            .execute()
-
-        struct PostId: Decodable { let id: String }
-        let postIds = (try? JSONDecoder().decode([PostId].self, from: postsResponse.data))?.map { $0.id } ?? []
-
-        // 6. Delete likes, comments, notifications on user's posts
-        for postId in postIds {
-            try await client.from("likes").delete().eq("post_id", value: postId).execute()
-            try await client.from("comments").delete().eq("post_id", value: postId).execute()
-            try await client.from("notifications").delete().eq("post_id", value: postId).execute()
+        // Best-effort client-side cleanup for rows whose FK is NOT declared with
+        // ON DELETE CASCADE against auth.users (notably notifications). Rows
+        // that are cascade-linked (posts, likes, comments, follows, profiles)
+        // will be removed automatically when the Edge Function deletes the
+        // auth.users row below, but we still issue these deletes so the user's
+        // data is gone from the UI immediately even if the Edge Function is
+        // temporarily unreachable after this point.
+        //
+        // Failures here must not abort the flow: the authoritative deletion
+        // happens server-side. We log and continue.
+        do {
+            try await client
+                .from("notifications")
+                .delete()
+                .or("recipient_id.eq.\(userId),actor_id.eq.\(userId)")
+                .execute()
+        } catch {
+            logger.warning("Best-effort notifications cleanup failed: \(error.localizedDescription)")
         }
 
-        // 7. Delete user's posts
-        try await client
-            .from("posts")
-            .delete()
-            .eq("user_id", value: userId)
-            .execute()
+        // Authoritative deletion: call the `delete-account` Edge Function,
+        // which runs under service_role and deletes the auth.users row. That
+        // cascades through every table whose FK is `REFERENCES auth.users(id)
+        // ON DELETE CASCADE` (profiles, posts, likes, comments, follows).
+        //
+        // This is the step that actually removes the account. If it fails we
+        // must surface the error so the UI does not falsely report success.
+        do {
+            try await client.functions.invoke("delete-account")
+        } catch {
+            logger.error("delete-account Edge Function failed: \(error.localizedDescription)")
+            throw AuthError.unknown("アカウントの削除に失敗しました。時間をおいて再度お試しください")
+        }
 
-        // 8. Delete profile
-        try await client
-            .from("profiles")
-            .delete()
-            .eq("id", value: userId)
-            .execute()
+        logger.info("User record deleted via Edge Function")
 
-        logger.info("User data deleted from database")
-
-        // 9. Sign out
+        // Sign out locally.
         await signOut()
 
         logger.info("Account deletion completed successfully")

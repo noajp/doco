@@ -12,6 +12,9 @@ struct SignInView: View {
     @State private var showError = false
     @State private var errorMessage = ""
     @State private var showSignUp = false
+    // Raw nonce for the current Apple Sign-In request.
+    // Generated when the request is created and consumed when exchanging the id token.
+    @State private var currentNonce: String?
 
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var authManager: AuthManager
@@ -48,6 +51,16 @@ struct SignInView: View {
                 VStack(spacing: 24) {
                     SignInWithAppleButton(.signIn) { request in
                         request.requestedScopes = [.fullName, .email]
+                        // Bind request to a fresh nonce so the resulting idToken
+                        // cannot be replayed against our Supabase backend.
+                        do {
+                            let rawNonce = try AuthManager.generateRandomNonce()
+                            currentNonce = rawNonce
+                            request.nonce = AuthManager.sha256Hash(rawNonce)
+                        } catch {
+                            SecureLogger.shared.error("Failed to generate nonce: \(error.localizedDescription)")
+                            currentNonce = nil
+                        }
                     } onCompletion: { result in
                         Task {
                             await handleAppleSignIn(result)
@@ -107,12 +120,25 @@ struct SignInView: View {
                 return
             }
 
+            // A nonce MUST be bound to this token exchange. If it is missing we
+            // cannot prove the idToken was issued in response to our request,
+            // so we refuse to sign in rather than accept a replayable token.
+            guard let rawNonce = currentNonce else {
+                SecureLogger.shared.error("Missing nonce for Apple Sign In - aborting")
+                errorMessage = "Sign in failed. Please try again."
+                showError = true
+                return
+            }
+            // Invalidate the nonce so it cannot be reused by a subsequent callback.
+            currentNonce = nil
+
             do {
                 // Supabaseに認証情報を送信
                 let session = try await supabase.auth.signInWithIdToken(
                     credentials: .init(
                         provider: .apple,
-                        idToken: identityTokenString
+                        idToken: identityTokenString,
+                        nonce: rawNonce
                     )
                 )
 
