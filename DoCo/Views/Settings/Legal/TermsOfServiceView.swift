@@ -80,7 +80,7 @@ struct TermsOfServiceView: View {
 
                 // 11. Contact
                 sectionHeader("11. Contact")
-                sectionBody("If you have questions about these Terms, please contact us through the App's support feature.")
+                sectionBody("If you have questions about these Terms, please contact us through the App's support feature in Settings, or by email at docoappdirect@gmail.com.")
 
                 Spacer()
                     .frame(height: 40)

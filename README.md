@@ -17,14 +17,14 @@
 
 ## 📱 Overview
 
-DoCoは、位置情報に基づいて投稿を地図上に表示する革新的なソーシャルメディアアプリです。ユーザーは現在地や任意の場所に写真やテキストを投稿し、他のユーザーの投稿を地図上で探索できます。投稿は24時間後に自動的に消去され、常に新鮮なコンテンツが表示されます。
+DoCoは、位置情報に基づいて投稿を地図上に表示する革新的なソーシャルメディアアプリです。ユーザーは現在地や任意の場所に写真やテキストを投稿し、他のユーザーの投稿を地図上で探索できます。投稿は1週間後に自動的に消去され、常に新鮮なコンテンツが表示されます。
 
 ### ✨ Features
 
 - 🗺️ **Map-Based Posts** - 投稿を地図上にピン留め
 - 💬 **Speech Bubble UI** - 投稿が吹き出しとして表示
 - 📍 **Location Privacy** - エリア名のみ表示（詳細住所は非公開）
-- ⏰ **24-Hour Expiration** - 投稿は24時間後に自動削除
+- ⏰ **1-Week Expiration** - 投稿は1週間後に自動削除
 - 🔍 **Zoom-Based Filtering** - ズームレベルに応じた投稿表示
 - 📸 **Photo Sharing** - 写真付き投稿のサポート
 - 👤 **Profile Customization** - アバター画像のアップロード
@@ -50,7 +50,6 @@ DoCoは、位置情報に基づいて投稿を地図上に表示する革新的�
 - **Input Validation**: カスタムバリデーター実装
 - **RLS**: Row Level Security on all tables
 - **Logging**: セキュアロギングシステム
-- **Encryption**: エンドツーエンド暗号化（DM実装時）
 
 ## 📋 Requirements
 
@@ -64,8 +63,8 @@ DoCoは、位置情報に基づいて投稿を地図上に表示する革新的�
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/yourusername/DoCo.git
-cd DoCo
+git clone https://github.com/noajp/doco.git
+cd doco
 ```
 
 ### 2. Install Dependencies
@@ -81,22 +80,27 @@ open DoCo.xcodeproj
    - [Supabase](https://supabase.com)でプロジェクトを作成
    - プロジェクトURLとAnon Keyを取得
 
-2. **Configure Credentials**:
-   ```bash
-   # Info.plist を Secrets.plist にコピー
-   cp Info.plist DoCo/Secrets.plist
-
-   # Secrets.plist を編集して実際の認証情報を入力
-   # YOUR_SUPABASE_URL_HERE → あなたのSupabase URL
-   # YOUR_SUPABASE_ANON_KEY_HERE → あなたのAnon Key
+2. **Configure Credentials (ローカル開発用)**:
+   `DoCo/Secrets.plist` を作成し、Supabase Publishable APIキーを設定:
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+   <plist version="1.0">
+   <dict>
+       <key>SUPABASE_URL</key>
+       <string>https://your-project.supabase.co</string>
+       <key>SUPABASE_ANON_KEY</key>
+       <string>sb_publishable_xxxxxxxxxxxxxxxx</string>
+   </dict>
+   </plist>
    ```
 
-   **重要:** `Secrets.plist` は `.gitignore` に含まれており、Gitにコミットされません。
+   **重要:** `Secrets.plist` は `.gitignore` で除外されており、コミットされません。本番ビルドでは Xcode の Build Settings (`SUPABASE_URL` / `SUPABASE_ANON_KEY`) から Info.plist に注入されます。
 
 3. **Database Migration**:
-   ```sql
-   -- Supabase SQL Editorで実行
-   -- /Supabase/migrations/内のSQLファイルを順番に実行
+   ```bash
+   # Supabase Dashboard の SQL Editor で
+   # DoCo/Database/migrations/ 内のSQLファイルを 001 → 002 → 003 の順に実行
    ```
 
 ### 4. Build and Run
@@ -145,7 +149,6 @@ DoCo/
 │
 ├── 📦 Models/               # Model層 - データ構造定義
 │   ├── Post.swift          • 投稿データモデル
-│   ├── Comment.swift       • コメントデータモデル
 │   └── DatabaseModels.swift• DB関連モデル
 │
 ├── 🌐 Repositories/         # Repository層 - データアクセス抽象化
@@ -399,7 +402,7 @@ xcrun simctl spawn booted log stream --predicate 'subsystem == "com.yourcompany.
 <summary>🔐 ログインできない</summary>
 
 1. **Supabase設定を確認**:
-   - Info.plist の SupabaseURL と SupabaseAnonKey を確認
+   - Xcode Build Settings の `SUPABASE_URL` / `SUPABASE_ANON_KEY` を確認(または `DoCo/Secrets.plist`)
    - Supabase Dashboard で Authentication が有効か確認
 
 2. **ネットワーク接続**:
@@ -457,14 +460,13 @@ xcrun simctl spawn booted log stream --predicate 'subsystem == "com.yourcompany.
 
 ## 📚 Documentation
 
-- [AGENTS.md](./AGENTS.md) - AI開発者向けガイドライン
 - [CLAUDE.md](./CLAUDE.md) - Claude AI向け詳細仕様
-- [refactoring.md](./refactoring.md) - リファクタリングTODOリスト
-- [test-strategy.md](./test-strategy.md) - テスト戦略計画
+- [PRODUCTION_SETUP.md](./PRODUCTION_SETUP.md) - 本番環境セットアップガイド
+- [REFACTORING_PLAN.md](./REFACTORING_PLAN.md) - 包括的リファクタリング計画
 
 ## 👥 Team
 
-- **Developer**: [@yourusername](https://github.com/yourusername)
+- **Developer**: [@noajp](https://github.com/noajp)
 - **Design**: Minimal Design System
 - **Backend**: Supabase Team
 
@@ -480,6 +482,6 @@ xcrun simctl spawn booted log stream --predicate 'subsystem == "com.yourcompany.
 
 **Made with ❤️ and SwiftUI**
 
-[Report Bug](https://github.com/yourusername/DoCo/issues) • [Request Feature](https://github.com/yourusername/DoCo/issues)
+[Report Bug](https://github.com/noajp/doco/issues) • [Request Feature](https://github.com/noajp/doco/issues)
 
 </div>

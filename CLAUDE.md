@@ -81,10 +81,10 @@
 
 ### Core Features (V1)
 1. **Map-Based Posts** - 位置情報に紐づいた投稿
-2. **24-Hour Expiration** - 24時間で自動削除
+2. **1-Week Expiration** - 1週間で自動削除
 3. **Apple Sign In** - Apple認証
 4. **Home Country Landmark** - ホームカントリーのランドマーク3D表示
-5. **Social Features** - いいね、コメント、フォロー
+5. **Social Features** - いいね、フォロー
 
 ### Key Directories
 ```

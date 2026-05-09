@@ -100,26 +100,7 @@ Supabase Dashboard → Authentication → Email Templatesで以下をカスタ�
 
 ## 3. App Configuration
 
-### 開発環境と本番環境の違い
-
-#### 開発環境（DEBUG）
-```swift
-#if DEBUG
-// メール認証をスキップ
-currentUser = AppUser(...)
-isAuthenticated = true
-#endif
-```
-
-#### 本番環境（RELEASE）
-```swift
-#else
-// メール認証が必要
-currentUser = nil
-isAuthenticated = false
-// ユーザーはメールを確認してログインする必要がある
-#endif
-```
+開発環境と本番環境の認証フローはどちらも Supabase の正規メール認証を経由します。Release ビルドではメール認証を必ず通す必要があります(App Store審査要件)。
 
 ## 4. Build Configuration
 
@@ -166,7 +147,7 @@ Redirect URLs:
     <dict>
         <key>CFBundleURLSchemes</key>
         <array>
-            <string>globe</string>
+            <string>doco</string>
         </array>
         <key>CFBundleURLName</key>
         <string>com.doco.app</string>
@@ -184,17 +165,18 @@ DoCoApp.swiftに以下を追加:
 
 ```swift
 .onOpenURL { url in
-    print("Received URL: \(url.absoluteString)")
     Task {
         do {
             try await supabase.auth.session(from: url)
-            print("Successfully handled auth URL")
+            SecureLogger.shared.info("Auth URL handled successfully")
         } catch {
-            print("Failed to handle auth URL: \(error)")
+            SecureLogger.shared.error("Failed to handle auth URL: \(error.localizedDescription)")
         }
     }
 }
 ```
+
+> SecureLogger を使うことで本番ビルドでURL本体やトークンがログに混入しないようにします。`print()` は使わないでください。
 
 ## 6. Testing Checklist
 
