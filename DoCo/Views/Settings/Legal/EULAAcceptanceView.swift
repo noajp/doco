@@ -16,6 +16,7 @@ import SwiftUI
 struct EULAAcceptanceView: View {
     @EnvironmentObject var termsService: TermsService
     @State private var isAccepting = false
+    @State private var ageConfirmed = false
 
     var body: some View {
         ZStack {
@@ -109,6 +110,32 @@ struct EULAAcceptanceView: View {
                         }
                     }
 
+                    // Age confirmation (Apple Guideline 5.1.4)
+                    Button(action: { ageConfirmed.toggle() }) {
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: ageConfirmed ? "checkmark.square.fill" : "square")
+                                .font(.system(size: 22))
+                                .foregroundColor(ageConfirmed ? MinimalDesign.Colors.accent : .white.opacity(0.5))
+
+                            Text("I confirm that I am at least 17 years old.")
+                                .font(.system(size: 14))
+                                .foregroundColor(.white.opacity(0.85))
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Spacer(minLength: 0)
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity)
+                        .background(MinimalDesign.Colors.secondaryBackground)
+                        .cornerRadius(12)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Confirm I am at least 17 years old")
+                    .accessibilityValue(ageConfirmed ? "Checked" : "Not checked")
+                    .accessibilityAddTraits(.isButton)
+
                     // Agreement text
                     Text("By tapping \"Agree & Continue\", you agree to our Terms of Service, Community Guidelines, and Content Moderation Policy.")
                         .font(.system(size: 13))
@@ -130,10 +157,10 @@ struct EULAAcceptanceView: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
-                        .background(MinimalDesign.Colors.accent)
+                        .background(ageConfirmed ? MinimalDesign.Colors.accent : MinimalDesign.Colors.accent.opacity(0.4))
                         .cornerRadius(12)
                     }
-                    .disabled(isAccepting)
+                    .disabled(isAccepting || !ageConfirmed)
 
                     Spacer()
                         .frame(height: 20)

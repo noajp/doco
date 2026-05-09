@@ -93,6 +93,16 @@ class PostManager: PostServiceProtocol {
             guard contentValidation.isValid, let validatedContent = contentValidation.value else {
                 throw AuthError.invalidInput(contentValidation.errorMessage ?? "投稿内容が無効です")
             }
+
+            // App Store Review Guideline 1.2: filter objectionable content
+            // before it reaches the backend.
+            switch ContentFilter.check(validatedContent) {
+            case .passed:
+                break
+            case .blocked(_, let reason):
+                throw AuthError.invalidInput(reason)
+            }
+
             sanitizedContent = validatedContent
         }
 
