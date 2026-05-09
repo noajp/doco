@@ -428,21 +428,14 @@ class AuthManager: AuthServiceProtocol {
             .eq("user_id", value: userId)
             .execute()
 
-        // 3. Delete comments by user
-        try await client
-            .from("comments")
-            .delete()
-            .eq("user_id", value: userId)
-            .execute()
-
-        // 4. Delete follows (both directions)
+        // 3. Delete follows (both directions)
         try await client
             .from("follows")
             .delete()
             .or("follower_id.eq.\(userId),following_id.eq.\(userId)")
             .execute()
 
-        // 5. Get user's post IDs
+        // 4. Get user's post IDs
         let postsResponse = try await client
             .from("posts")
             .select("id")
@@ -452,21 +445,20 @@ class AuthManager: AuthServiceProtocol {
         struct PostId: Decodable { let id: String }
         let postIds = (try? JSONDecoder().decode([PostId].self, from: postsResponse.data))?.map { $0.id } ?? []
 
-        // 6. Delete likes, comments, notifications on user's posts
+        // 5. Delete likes and notifications on user's posts
         for postId in postIds {
             try await client.from("likes").delete().eq("post_id", value: postId).execute()
-            try await client.from("comments").delete().eq("post_id", value: postId).execute()
             try await client.from("notifications").delete().eq("post_id", value: postId).execute()
         }
 
-        // 7. Delete user's posts
+        // 6. Delete user's posts
         try await client
             .from("posts")
             .delete()
             .eq("user_id", value: userId)
             .execute()
 
-        // 8. Delete profile
+        // 7. Delete profile
         try await client
             .from("profiles")
             .delete()
@@ -475,10 +467,10 @@ class AuthManager: AuthServiceProtocol {
 
         logger.info("User data deleted from database")
 
-        // 9. Delete user's storage files (avatars & posts)
+        // 8. Delete user's storage files (avatars & posts)
         await deleteUserStorageFiles(userId: userId, client: client)
 
-        // 10. Delete auth.users row via Edge Function (service_role required)
+        // 9. Delete auth.users row via Edge Function (service_role required)
         // ※ JWT が必要なので signOut の前に呼ぶ
         do {
             _ = try await client.functions.invoke(
@@ -491,7 +483,7 @@ class AuthManager: AuthServiceProtocol {
             throw AuthError.unknown("認証情報の削除に失敗しました。サポートにお問い合わせください。")
         }
 
-        // 11. Sign out
+        // 10. Sign out
         await signOut()
 
         logger.info("Account deletion completed successfully")
