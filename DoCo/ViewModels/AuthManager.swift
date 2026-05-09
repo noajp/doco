@@ -475,10 +475,47 @@ class AuthManager: AuthServiceProtocol {
 
         logger.info("User data deleted from database")
 
-        // 9. Sign out
+        // 9. Delete user's storage files (avatars & posts)
+        await deleteUserStorageFiles(userId: userId, client: client)
+
+        // 10. Delete auth.users row via Edge Function (service_role required)
+        // ※ JWT が必要なので signOut の前に呼ぶ
+        do {
+            _ = try await client.functions.invoke(
+                "delete-account",
+                options: FunctionInvokeOptions(method: .post)
+            )
+            logger.info("Auth user deleted via Edge Function")
+        } catch {
+            logger.error("Failed to delete auth user: \(error.localizedDescription)")
+            throw AuthError.unknown("認証情報の削除に失敗しました。サポートにお問い合わせください。")
+        }
+
+        // 11. Sign out
         await signOut()
 
         logger.info("Account deletion completed successfully")
+    }
+
+    /// ユーザーのStorageフォルダ内のファイルを全削除
+    private func deleteUserStorageFiles(userId: String, client: SupabaseClient) async {
+        let buckets = ["avatars", "posts"]
+        for bucket in buckets {
+            do {
+                let files = try await client.storage.from(bucket).list(path: userId)
+                let paths = files.compactMap { file -> String? in
+                    guard !file.name.isEmpty else { return nil }
+                    return "\(userId)/\(file.name)"
+                }
+                if !paths.isEmpty {
+                    _ = try await client.storage.from(bucket).remove(paths: paths)
+                    logger.info("Deleted \(paths.count) files from \(bucket) for user")
+                }
+            } catch {
+                logger.error("Failed to delete files in \(bucket): \(error.localizedDescription)")
+                // 失敗してもアカウント削除処理は継続
+            }
+        }
     }
     
     // MARK: - Rate Limiting

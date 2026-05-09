@@ -485,7 +485,10 @@ class PostService: ObservableObject {
                 }
             }
 
-            // 投稿の有効期限を無効化（永続化）
+            // 投稿の有効期限を1週間後に設定
+            let expiresAt = Date().addingTimeInterval(7 * 24 * 60 * 60)
+            let expiresAtString = ISO8601DateFormatter().string(from: expiresAt)
+
             var postData: [String: AnyJSON] = [
                 "user_id": .string(currentUserId.uuidString),
                 "content": .string(content),
@@ -494,7 +497,7 @@ class PostService: ObservableObject {
                 "latitude": .double(latitude),
                 "longitude": .double(longitude),
                 "is_public": .bool(true),  // 常に公開（匿名でも投稿内容は公開）
-                "expires_at": .null  // 有効期限なし
+                "expires_at": .string(expiresAtString)
             ]
 
             postData["is_anonymous"] = .bool(isAnonymous)

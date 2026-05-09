@@ -39,7 +39,7 @@ struct AboutView: View {
                         .foregroundColor(MinimalDesign.Colors.textSecondary)
                         .lineSpacing(4)
 
-                    Text("All posts automatically disappear after 24 hours, making every moment unique and ephemeral.")
+                    Text("All posts automatically disappear after 1 week, making every moment unique and ephemeral.")
                         .font(.system(size: 15))
                         .foregroundColor(MinimalDesign.Colors.textSecondary)
                         .lineSpacing(4)
@@ -55,7 +55,7 @@ struct AboutView: View {
 
                     FeatureRow(icon: "map", title: "3D Map", description: "Explore posts on an interactive 3D globe")
                     FeatureRow(icon: "camera", title: "Photo Posts", description: "Share photos from your current location")
-                    FeatureRow(icon: "clock", title: "24-Hour Posts", description: "Posts disappear after 24 hours")
+                    FeatureRow(icon: "clock", title: "1-Week Posts", description: "Posts disappear after 1 week")
                     FeatureRow(icon: "location", title: "Location-Based", description: "Discover posts near you or anywhere in the world")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

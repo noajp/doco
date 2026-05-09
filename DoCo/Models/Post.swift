@@ -22,7 +22,7 @@ struct Post: Identifiable, Equatable, Hashable, Codable {
     var longitude: Double { location.longitude }
     var userId: String { authorId } // Alias for compatibility
     
-    private var defaultLifetime: TimeInterval { 24 * 60 * 60 }
+    private var defaultLifetime: TimeInterval { 7 * 24 * 60 * 60 }
 
     // 期限切れ判定（expiresAt を優先）
     var isExpired: Bool {

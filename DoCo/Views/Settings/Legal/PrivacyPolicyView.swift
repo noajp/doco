@@ -104,7 +104,7 @@ struct PrivacyPolicyView: View {
                     content: """
                     We keep your information only so long as we need it to provide DoCo to you and fulfill the purposes described in this policy. This is also the case for anyone that we share your information with and who carries out services on our behalf. When we no longer need to use your information and there is no need for us to keep it to comply with our legal or regulatory obligations, we'll either remove it from our systems or depersonalize it so that we can't identify you.
 
-                    Posts on DoCo are automatically deleted after 24 hours.
+                    Posts on DoCo are automatically deleted after 1 week.
                     """
                 )
 

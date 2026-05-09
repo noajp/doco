@@ -27,6 +27,7 @@ struct AppleSignUpProfileSetupView: View {
     @State private var isUserIdValid = false
     @State private var isCheckingUserId = false
     @State private var userIdValidationMessage = ""
+    @State private var agreedToTerms = false
 
     var body: some View {
         ZStack {
@@ -210,6 +211,68 @@ struct AppleSignUpProfileSetupView: View {
                     }
                     .padding(.horizontal, 32)
 
+                    // Terms of Service agreement
+                    HStack(alignment: .top, spacing: 10) {
+                        Button(action: { agreedToTerms.toggle() }) {
+                            Image(systemName: agreedToTerms ? "checkmark.square.fill" : "square")
+                                .font(.system(size: 20))
+                                .foregroundColor(agreedToTerms ? Color(red: 0.0, green: 0.55, blue: 0.75) : MinimalDesign.Colors.textSecondary)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            (
+                                Text("I agree to the ")
+                                    .foregroundColor(MinimalDesign.Colors.textSecondary)
+                                +
+                                Text("Terms of Service")
+                                    .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                    .underline()
+                                +
+                                Text(", ")
+                                    .foregroundColor(MinimalDesign.Colors.textSecondary)
+                                +
+                                Text("Privacy Policy")
+                                    .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                    .underline()
+                                +
+                                Text(", and ")
+                                    .foregroundColor(MinimalDesign.Colors.textSecondary)
+                                +
+                                Text("Community Guidelines")
+                                    .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                    .underline()
+                                +
+                                Text(". I understand that there is zero tolerance for objectionable content or abusive behavior.")
+                                    .foregroundColor(MinimalDesign.Colors.textSecondary)
+                            )
+                            .font(.system(size: 13))
+                            .fixedSize(horizontal: false, vertical: true)
+
+                            HStack(spacing: 12) {
+                                NavigationLink(destination: TermsOfServiceView()) {
+                                    Text("Terms")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                }
+                                NavigationLink(destination: PrivacyPolicyView()) {
+                                    Text("Privacy")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                }
+                                NavigationLink(destination: CommunityGuidelinesView()) {
+                                    Text("Guidelines")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                }
+                            }
+                            .padding(.top, 2)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 32)
+                    .padding(.top, 8)
+
                     // Error message
                     if let error = errorMessage {
                         Text(error)
@@ -265,7 +328,8 @@ struct AppleSignUpProfileSetupView: View {
     private var canComplete: Bool {
         !userId.isEmpty &&
         isUserIdValid &&
-        !displayName.isEmpty
+        !displayName.isEmpty &&
+        agreedToTerms
     }
 
     private func checkUserIdAvailability(_ userid: String) async {
