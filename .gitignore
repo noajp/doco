@@ -102,3 +102,7 @@ Secrets.plist
 Config.plist
 GoogleService-Info.plist
 *.secret
+
+# Backup / placeholder plist files (do not ship to App Store binary)
+*.plist.backup
+*.backup
