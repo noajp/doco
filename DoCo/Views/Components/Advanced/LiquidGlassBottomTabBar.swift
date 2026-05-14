@@ -7,7 +7,7 @@
 import SwiftUI
 import CoreLocation
 
-nonisolated enum TabType: String, Hashable, Sendable {
+enum TabType: String, Hashable, Sendable {
     case search
     case post
     case location
