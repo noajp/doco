@@ -21,8 +21,10 @@ class SupabaseManager {
     private var _configurationError: Error?
 
     private init() {
-        // Pre-validate configuration at init time
-        initializeClient()
+        // The client is created lazily on first access via `client` /
+        // `syncClient`, both of which initialize on the main actor.
+        // `initializeClient()` is @MainActor-isolated and cannot be called
+        // from this nonisolated init.
     }
 
     @MainActor
