@@ -165,9 +165,9 @@ class AuthManager: AuthServiceProtocol {
             isAuthenticated = false
             logger.info("Email verification required. Please check your email to verify your account.")
 
-            // handle_new_user関数が自動的にプロフィールを作成するため、
-            // ここでは作成しない（RLSポリシー違反を避ける）
-            logger.info("Profile will be created by handle_new_user trigger with username: \(validUsername)")
+            // NOTE: profiles の作成はメール認証後のプロフィール設定ステップで
+            // アプリ側が明示的に行う（handle_new_user トリガーは何もしない）。
+            logger.info("Profile setup will be completed after email verification for username: \(validUsername)")
 
         } catch {
             let ns = error as NSError
@@ -355,11 +355,22 @@ class AuthManager: AuthServiceProtocol {
     }
 
     private func randomNonceString(length: Int = 32) throws -> String {
+        return try AuthManager.generateRandomNonce(length: length)
+    }
+
+    private func sha256(_ input: String) -> String {
+        return AuthManager.sha256Hash(input)
+    }
+
+    /// Generate a cryptographically secure random nonce string.
+    /// Exposed as `static` so SwiftUI Apple Sign-In flows (SignInView, SignUpFlowView)
+    /// reuse the same implementation and avoid nonce-less token exchange.
+    static func generateRandomNonce(length: Int = 32) throws -> String {
         precondition(length > 0)
         var randomBytes = [UInt8](repeating: 0, count: length)
         let errorCode = SecRandomCopyBytes(kSecRandomDefault, randomBytes.count, &randomBytes)
         guard errorCode == errSecSuccess else {
-            logger.error("SecRandomCopyBytes failed with OSStatus \(errorCode)")
+            SecureLogger.shared.error("SecRandomCopyBytes failed with OSStatus \(errorCode)")
             throw AuthError.unknown("セキュアなノンス生成に失敗しました。再度お試しください")
         }
 
@@ -370,7 +381,8 @@ class AuthManager: AuthServiceProtocol {
         return String(nonce)
     }
 
-    private func sha256(_ input: String) -> String {
+    /// SHA-256 hash helper used to bind a raw nonce to the Apple ID token request.
+    static func sha256Hash(_ input: String) -> String {
         let inputData = Data(input.utf8)
         let hashedData = SHA256.hash(data: inputData)
         let hashString = hashedData.compactMap {
