@@ -191,8 +191,15 @@ struct CreatePostView: View {
     // 吹き出しの先端の座標を計算
     @MainActor
     private func calculateTailCoordinate() async -> CLLocationCoordinate2D {
-        // UIScreen.main.boundsで画面サイズを取得
-        let screenHeight = await UIScreen.main.bounds.height
+        // UIScreen.main は iOS 26 で deprecated。アクティブな windowScene 経由で取得
+        let screenHeight: CGFloat = {
+            if let scene = UIApplication.shared.connectedScenes
+                .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene {
+                return scene.screen.bounds.height
+            }
+            // フォールバック: iPhone 13 Pro デフォルト
+            return 844
+        }()
 
         // カードの高さ（画像あり: 420, なし: 250）+ 三角の高さ（25）
         let cardHeight: CGFloat = viewModel.selectedImageData != nil ? 420 : 250
@@ -558,7 +565,7 @@ struct CreatePostView: View {
 
     private func handleLocationButton() {
         // Check location permission status
-        let status = CLLocationManager.authorizationStatus()
+        let status = CLLocationManager().authorizationStatus
         guard status == .authorizedWhenInUse || status == .authorizedAlways else {
             viewModel.showingLocationPermissionAlert = true
             return

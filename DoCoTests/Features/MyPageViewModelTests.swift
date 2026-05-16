@@ -191,7 +191,8 @@ final class MyPageViewModelTests: XCTestCase {
             homeCountry: nil,
             postCount: nil,
             followerCount: nil,
-            followingCount: nil
+            followingCount: nil,
+            isPrivate: nil
         )
 
         // When

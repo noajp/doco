@@ -22,7 +22,7 @@ class AppSettings: ObservableObject {
 
     // Location display is controlled by iOS system permissions
     var isLocationAuthorized: Bool {
-        let status = CLLocationManager.authorizationStatus()
+        let status = CLLocationManager().authorizationStatus
         return status == .authorizedWhenInUse || status == .authorizedAlways
     }
 

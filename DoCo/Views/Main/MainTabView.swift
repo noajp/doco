@@ -381,7 +381,7 @@ struct MainTabView: View {
         case .location:
             SecureLogger.shared.info("Location button tapped in tab bar")
             if showingCreatePost { showingCreatePost = false }
-            let status = CLLocationManager.authorizationStatus()
+            let status = CLLocationManager().authorizationStatus
             if status == .authorizedWhenInUse || status == .authorizedAlways {
                 locationManager.startLocationServices()
                 if let currentLocation = locationManager.location?.coordinate {

@@ -102,12 +102,8 @@ final class AuthenticationIntegrationTests: XCTestCase {
         let severity = SecuritySeverity.high
         let details = ["source": "integration_test", "timestamp": "\(Date())"]
 
-        // When: Report security event
+        // When/Then: Smoke test — reportSecurityEvent should complete without throwing
         AuthManager.shared.reportSecurityEvent(eventName, severity: severity, details: details)
-
-        // Then: Event should be reported without throwing
-        // (In a real integration test, we would verify log output)
-        XCTAssertTrue(true) // Placeholder - actual verification would require log inspection
     }
 
     // MARK: - Device Security Integration Tests

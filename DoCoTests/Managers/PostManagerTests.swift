@@ -399,20 +399,10 @@ final class PostManagerTests: XCTestCase {
             10 * 1024 * 1024 // 10MB - should fail
         ]
 
-        // When & Then: Verify size limits exist and are reasonable
+        // When & Then: Smoke test — ensure Data of various sizes can be constructed without crashing
         for size in sizes {
-            let imageData = Data(count: size)
-            let sizeInMB = Double(size) / (1024 * 1024)
-
-            // Document expected behavior
-            if sizeInMB > 5.0 {
-                print("⚠️ Image size \(sizeInMB)MB exceeds recommended limit of 5MB")
-                // In a real implementation, this should be rejected
-            }
+            _ = Data(count: size)
         }
-
-        // Test passes to document current behavior
-        XCTAssertTrue(true)
     }
 
     func testCreatePost_imageMemoryPressure_handlesGracefully() {

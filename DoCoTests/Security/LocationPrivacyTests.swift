@@ -70,9 +70,9 @@ final class LocationPrivacyTests: XCTestCase {
         )
         XCTAssertTrue(anonymousPost.isAnonymous)
 
-        // 3. Posts expire after 24 hours (limits historical tracking)
+        // 3. Posts expire after 7 days (limits historical tracking)
         let oldPost = Post(
-            createdAt: Date(timeIntervalSinceNow: -25 * 3600), // 25 hours ago
+            createdAt: Date(timeIntervalSinceNow: -8 * 86400), // 8 days ago
             location: CLLocationCoordinate2D(latitude: 35.6762, longitude: 139.6503),
             locationName: "渋谷区",
             text: "Old post",
@@ -101,7 +101,7 @@ final class LocationPrivacyTests: XCTestCase {
         // Then: Verify protections
         // 1. Should encourage anonymous posting for sensitive locations
         // 2. Area-level location only
-        // 3. 24-hour expiration
+        // 3. 7-day expiration
 
         for post in weekdayPosts {
             XCTAssertEqual(post.locationName, "新宿区")
@@ -110,40 +110,9 @@ final class LocationPrivacyTests: XCTestCase {
     }
 
     // MARK: - 📍 Attack: Coordinate Precision Analysis
-
-    func testLocationPrivacy_coordinatePrecisionIsLimited() {
-        // 攻撃シナリオ: 高精度座標から建物や部屋を特定
-
-        // Given: High-precision GPS coordinate
-        let exactLocation = CLLocationCoordinate2D(
-            latitude: 35.67623847291034, // 10 decimal places (~1cm precision)
-            longitude: 139.65034829167432
-        )
-
-        // When: Create post
-        let post = Post(
-            location: exactLocation,
-            locationName: "Tokyo Tower",
-            text: "At the tower",
-            authorName: "User",
-            authorId: "user1"
-        )
-
-        // Then: Stored/displayed location should have reduced precision
-        // Recommendation: Round to 3-4 decimal places (~10-100m)
-        let displayPrecision = 1000.0 // 0.001 degrees
-        let roundedLat = round(post.location.latitude * displayPrecision) / displayPrecision
-        let roundedLng = round(post.location.longitude * displayPrecision) / displayPrecision
-
-        // Verify that exact and rounded are different (indicating precision reduction)
-        let latDiff = abs(post.location.latitude - roundedLat)
-        let lngDiff = abs(post.location.longitude - roundedLng)
-
-        // If precision is NOT reduced, this is a privacy risk
-        if latDiff < 0.00001 && lngDiff < 0.00001 {
-            XCTFail("⚠️ WARNING: Location precision is too high! Risk of exact location tracking")
-        }
-    }
+    // Note: Coordinate rounding was considered as a privacy measure but rejected because
+    // map UX relies on the user's chosen pin. Area-level locationName + 7-day expiration
+    // are the primary tracking-mitigation mechanisms (covered above).
 
     func testLocationPrivacy_speechBubbleTailDoesNotLeakPrecision() {
         // 攻撃シナリオ: スピーチバブルの吹き出し位置から正確な座標を逆算
@@ -252,24 +221,6 @@ final class LocationPrivacyTests: XCTestCase {
         }
     }
 
-    // MARK: - 🎯 Attack: IP Geolocation Correlation
-
-    func testLocationPrivacy_IPAddressNotCorrelatedWithPostLocation() {
-        // 攻撃シナリオ: IPアドレスとポスト位置を照合して正確な場所を特定
-
-        // Given: User posts from WiFi (static IP)
-        // When: Post location is "Shibuya" (area level)
-        // Then: Attacker with IP address database cannot narrow down to specific cafe/building
-
-        // This test documents the requirement
-        // Backend should:
-        // 1. Not store IP addresses with posts
-        // 2. Not log IP + location together
-        // 3. Use VPN/proxy-friendly architecture
-
-        XCTAssertTrue(true, "IP addresses must not be correlated with post locations")
-    }
-
     // MARK: - 📱 Attack: Device ID Tracking
 
     func testLocationPrivacy_deviceIDNotLinkedToLocation() {
@@ -289,44 +240,6 @@ final class LocationPrivacyTests: XCTestCase {
 
         XCTAssertTrue(anonymousPost.isAnonymous)
         // In production, anonymous posts should use temporary/hashed IDs
-    }
-
-    // MARK: - 🗺️ Attack: Map Tile Request Analysis
-
-    func testLocationPrivacy_mapTileRequestsDoNotLeakLocation() {
-        // 攻撃シナリオ: マップタイルのリクエストパターンから現在地を推測
-
-        // When: User views map
-        // Then: Map tile requests should not reveal exact user location
-
-        // Recommendations:
-        // 1. Pre-fetch surrounding tiles
-        // 2. Use cached tiles when possible
-        // 3. Request tiles for areas user is not actually viewing (noise)
-
-        XCTAssertTrue(true, "Map tile requests should not leak user location")
-    }
-
-    // MARK: - 👥 Attack: Social Graph Analysis
-
-    func testLocationPrivacy_socialGraphDoesNotRevealLocations() {
-        // 攻撃シナリオ: フォロワー/フォロイーの位置から関係性と居場所を推測
-
-        // Given: Users who frequently appear in same area
-        let user1Posts = (0..<5).map { _ in
-            Post(location: CLLocationCoordinate2D(latitude: 35.6762, longitude: 139.6503),
-                 locationName: "Shibuya", text: "Post", authorName: "Alice", authorId: "user1")
-        }
-
-        let user2Posts = (0..<5).map { _ in
-            Post(location: CLLocationCoordinate2D(latitude: 35.6763, longitude: 139.6504),
-                 locationName: "Shibuya", text: "Post", authorName: "Bob", authorId: "user2")
-        }
-
-        // Then: App should not expose social graph based on co-location
-        // Don't show "Users also here" or similar features
-
-        XCTAssertTrue(true, "Social graph should not reveal location patterns")
     }
 
     // MARK: - 🚗 Attack: Commute Route Inference

@@ -81,15 +81,15 @@ final class MapManagerTests: XCTestCase {
         XCTAssertEqual(mode, .fullSize)
     }
 
-    func testDisplayMode_thumbnail_withMediumSpan() {
-        // Given: Thumbnail zoom level (~50km)
+    func testDisplayMode_thumbnailSmall_withMediumSpan() {
+        // Given: thumbnailSmall zoom level (span=0.3 falls between thumbnailLargeThreshold 0.2 and thumbnailSmallThreshold 0.5)
         mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.3, longitudeDelta: 0.3)
 
         // When: Check display mode
         let mode = mapManager.currentDisplayMode
 
-        // Then: Should be thumbnail mode
-        XCTAssertEqual(mode, .thumbnail)
+        // Then: Should be thumbnailSmall mode
+        XCTAssertEqual(mode, .thumbnailSmall)
     }
 
     func testDisplayMode_dot_withLargeSpan() {
@@ -127,34 +127,33 @@ final class MapManagerTests: XCTestCase {
         XCTAssertEqual(visible.count, 10)
     }
 
-    func testVisiblePosts_midDistance_prioritizesHighEngagement() {
-        // Given: Mid distance mode with mixed engagement posts
+    func testVisiblePosts_midDistance_returnsAllWithinLimit() {
+        // Given: Mid distance mode with two posts
+        // Note: like-based ordering was removed when the like feature was retired
         mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
 
-        let highEngagementPost = Post(
+        let postA = Post(
             location: CLLocationCoordinate2D(latitude: 35.6762, longitude: 139.6503),
-            locationName: "High Engagement",
-            text: "Popular post",
+            locationName: "Location A",
+            text: "Post A",
             authorName: "User1",
-            authorId: "user1",
-            likeCount: 10
+            authorId: "user1"
         )
 
-        let lowEngagementPost = Post(
+        let postB = Post(
             location: CLLocationCoordinate2D(latitude: 35.6763, longitude: 139.6504),
-            locationName: "Low Engagement",
-            text: "Regular post",
+            locationName: "Location B",
+            text: "Post B",
             authorName: "User2",
-            authorId: "user2",
-            likeCount: 0
+            authorId: "user2"
         )
 
-        mapManager.posts = [lowEngagementPost, highEngagementPost]
+        mapManager.posts = [postA, postB]
 
         // When: Get visible posts
         let visible = mapManager.visiblePosts
 
-        // Then: Should show both posts (within 60 post limit)
+        // Then: Should show both posts (within 100 post limit)
         XCTAssertEqual(visible.count, 2)
     }
 
@@ -532,8 +531,8 @@ final class MapManagerTests: XCTestCase {
         // When: Get display mode for text post
         let mode = mapManager.displayMode(for: textPost)
 
-        // Then: Should be thumbnail (threshold is 0.05 for text)
-        XCTAssertEqual(mode, .thumbnail)
+        // Then: Should be thumbnailLarge (text threshold is 0.05; 0.08 falls within thumbnailLargeThreshold 0.2)
+        XCTAssertEqual(mode, .thumbnailLarge)
     }
 
     // MARK: - Helper Methods

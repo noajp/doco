@@ -121,7 +121,7 @@ class BlockService: ObservableObject {
                 "reason": .string("user_blocked"),
                 "description": .string("User was blocked. Content automatically removed from blocker's feed.")
             ]
-            try? await supabase
+            _ = try? await supabase
                 .from("reports")
                 .insert(moderationReport)
                 .execute()

@@ -389,7 +389,7 @@ struct PostCard: View {
                                 .aspectRatio(contentMode: .fill)
                                 .frame(width: size, height: size)
                                 .clipped()
-                        case .failure(let error):
+                        case .failure:
                             // Show initial on image load failure
                             Text(String(post.authorName.prefix(1)).uppercased())
                                 .font(.system(size: size * 0.45, weight: .bold))
