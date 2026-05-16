@@ -252,8 +252,8 @@ final class CreatePostViewIntegrationTests: XCTestCase {
         // When: Zoom out to thumbnail level (0.3 span - ~30km)
         mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.3, longitudeDelta: 0.3)
 
-        // Then: Display mode should change
-        XCTAssertEqual(mapManager.currentDisplayMode, .thumbnail)
+        // Then: Display mode should change to thumbnailSmall (span 0.3 between 0.2 and 0.5)
+        XCTAssertEqual(mapManager.currentDisplayMode, .thumbnailSmall)
         XCTAssertGreaterThanOrEqual(mapManager.visiblePosts.count, 0)
     }
 
@@ -267,12 +267,12 @@ final class CreatePostViewIntegrationTests: XCTestCase {
         // Then: Should be full size
         XCTAssertEqual(closeZoomMode, .fullSize)
 
-        // When: At medium zoom (thumbnail mode)
+        // When: At medium zoom (thumbnailSmall mode)
         mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.3, longitudeDelta: 0.3)
         let mediumZoomMode = mapManager.currentDisplayMode
 
-        // Then: Should be thumbnail
-        XCTAssertEqual(mediumZoomMode, .thumbnail)
+        // Then: Should be thumbnailSmall
+        XCTAssertEqual(mediumZoomMode, .thumbnailSmall)
     }
 
     // MARK: - Post Creation Flow Integration Tests

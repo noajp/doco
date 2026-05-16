@@ -65,7 +65,7 @@ class ReportService: ObservableObject {
     //###########################################################################
     // MARK: - Submit Report
     // Function: submitReport
-    // Overview: Submit a report for a post, comment, or user
+    // Overview: Submit a report for a post or user
     // Processing: Get current user → Insert report → Return success/failure
     //###########################################################################
 

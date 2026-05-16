@@ -188,7 +188,7 @@ struct ScalablePostPin: View {
                     showingDeleteAlert: $showingDeleteAlert,
                     post: post,
                     onDelete: {
-                        await PostManager.shared.deletePost(post.id)
+                        _ = await PostManager.shared.deletePost(post.id)
                     }
                 )
                 .sheet(isPresented: $showingReport) {

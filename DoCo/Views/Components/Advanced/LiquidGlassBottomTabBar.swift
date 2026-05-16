@@ -30,13 +30,16 @@ struct LiquidGlassBottomTabBar: View {
 
     // Check iOS location permission status
     private var isLocationAuthorized: Bool {
-        let status = CLLocationManager.authorizationStatus()
+        let status = CLLocationManager().authorizationStatus
         return status == .authorizedWhenInUse || status == .authorizedAlways
     }
 
     var body: some View {
         tabBarBody
             .shadow(color: .black.opacity(0.3), radius: 8, x: 0, y: 4)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("MainTabBar")
+            .accessibilityAddTraits(.isTabBar)
             .alert(LocalizedStrings.locationPermissionTitle, isPresented: $showingLocationPermissionAlert) {
                 Button(LocalizedStrings.openSettings) {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -119,6 +122,8 @@ struct LiquidGlassBottomTabBar: View {
                 .frame(width: buttonWidth, height: buttonHeight)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(Self.accessibilityIdentifier(for: tab))
+        .accessibilityAddTraits(.isButton)
         // 選択中タブのみガラスの雫ハイライト
         // 同一IDでglassEffectIDを付けることでタブ間をスライド移動
         .glassEffect(
@@ -126,6 +131,15 @@ struct LiquidGlassBottomTabBar: View {
             in: .circle
         )
         .glassEffectID(isSelected ? "selectedTab" : nil, in: namespace)
+    }
+
+    static func accessibilityIdentifier(for tab: TabType) -> String {
+        switch tab {
+        case .search:   return "SearchTab"
+        case .post:     return "PostTab"
+        case .location: return "LocationTab"
+        case .profile:  return "ProfileTab"
+        }
     }
 
     // MARK: - Legacy (pre-iOS 26)
@@ -182,6 +196,8 @@ struct LiquidGlassBottomTabBar: View {
                 .frame(width: buttonWidth, height: buttonHeight)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(Self.accessibilityIdentifier(for: tab))
+        .accessibilityAddTraits(.isButton)
     }
 }
 

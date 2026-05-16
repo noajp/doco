@@ -104,7 +104,8 @@ class AuthManager: AuthServiceProtocol {
         logger.info("AuthManager.signUp: begin")
 
         guard checkRateLimit(for: "sign_up") else {
-            throw AuthError.unknown("試行回数が上限に達しました。しばらく待ってから再度お試しください")
+            let waitSeconds = AuthManager.rateLimitConfig["sign_up"]?.windowSeconds ?? 60
+            throw AuthError.rateLimitExceeded(waitSeconds)
         }
 
         // 入力検証
@@ -183,7 +184,8 @@ class AuthManager: AuthServiceProtocol {
         logger.info("AuthManager.signIn: begin")
 
         guard checkRateLimit(for: "sign_in") else {
-            throw AuthError.unknown("試行回数が上限に達しました。しばらく待ってから再度お試しください")
+            let waitSeconds = AuthManager.rateLimitConfig["sign_in"]?.windowSeconds ?? 60
+            throw AuthError.rateLimitExceeded(waitSeconds)
         }
 
         // 入力検証
@@ -260,7 +262,8 @@ class AuthManager: AuthServiceProtocol {
     
     func sendPasswordResetEmail(email: String) async throws {
         guard checkRateLimit(for: "password_reset") else {
-            throw AuthError.unknown("試行回数が上限に達しました。しばらく待ってから再度お試しください")
+            let waitSeconds = AuthManager.rateLimitConfig["password_reset"]?.windowSeconds ?? 60
+            throw AuthError.rateLimitExceeded(waitSeconds)
         }
 
         let emailValidation = InputValidator.validateEmail(email)
@@ -283,7 +286,8 @@ class AuthManager: AuthServiceProtocol {
 
     func signInWithApple() async throws {
         guard checkRateLimit(for: "apple_sign_in") else {
-            throw AuthError.unknown("試行回数が上限に達しました。しばらく待ってから再度お試しください")
+            let waitSeconds = AuthManager.rateLimitConfig["apple_sign_in"]?.windowSeconds ?? 60
+            throw AuthError.rateLimitExceeded(waitSeconds)
         }
 
         logger.info("AuthManager.signInWithApple: Starting Apple Sign In")
@@ -433,21 +437,14 @@ class AuthManager: AuthServiceProtocol {
             .or("recipient_id.eq.\(userId),actor_id.eq.\(userId)")
             .execute()
 
-        // 2. Delete likes by user
-        try await client
-            .from("likes")
-            .delete()
-            .eq("user_id", value: userId)
-            .execute()
-
-        // 3. Delete follows (both directions)
+        // 2. Delete follows (both directions)
         try await client
             .from("follows")
             .delete()
             .or("follower_id.eq.\(userId),following_id.eq.\(userId)")
             .execute()
 
-        // 4. Get user's post IDs
+        // 3. Get user's post IDs
         let postsResponse = try await client
             .from("posts")
             .select("id")
@@ -457,13 +454,12 @@ class AuthManager: AuthServiceProtocol {
         struct PostId: Decodable { let id: String }
         let postIds = (try? JSONDecoder().decode([PostId].self, from: postsResponse.data))?.map { $0.id } ?? []
 
-        // 5. Delete likes and notifications on user's posts
+        // 4. Delete notifications on user's posts
         for postId in postIds {
-            try await client.from("likes").delete().eq("post_id", value: postId).execute()
             try await client.from("notifications").delete().eq("post_id", value: postId).execute()
         }
 
-        // 6. Delete user's posts
+        // 5. Delete user's posts
         try await client
             .from("posts")
             .delete()
@@ -748,7 +744,6 @@ class AuthManager: AuthServiceProtocol {
                     let created_at: Date
                 }
 
-                let response: Void
                 let profileData: Data
 
                 if let targetId = targetUserId, !targetId.isEmpty {

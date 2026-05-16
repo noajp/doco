@@ -1,6 +1,6 @@
 //======================================================================
 // MARK: - SupabaseService.swift
-// Purpose: Supabase database operations for posts, likes, comments, and profiles
+// Purpose: Supabase database operations for posts, profiles, and related metadata
 // Path: DoCo/Services/SupabaseService.swift
 //======================================================================
 

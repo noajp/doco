@@ -108,8 +108,7 @@ final class MapPerformanceTests: XCTestCase {
                 locationName: "Location",
                 text: "Post \(i)",
                 authorName: "User\(i)",
-                authorId: "user\(i)",
-                likeCount: i % 10 // Varying like counts
+                authorId: "user\(i)"
             )
         }
 
@@ -146,7 +145,6 @@ final class MapPerformanceTests: XCTestCase {
                 text: "Post \(i)",
                 authorName: "User\(i)",
                 authorId: "user\(i)",
-                likeCount: Int.random(in: 0...100),
                 isAnonymous: Bool.random()
             )
         }
@@ -447,8 +445,7 @@ final class MapPerformanceTests: XCTestCase {
                 locationName: "Location",
                 text: "Post \(i)",
                 authorName: "User\(i)",
-                authorId: "user\(i)",
-                likeCount: Int.random(in: 0...50)
+                authorId: "user\(i)"
             )
         }
 

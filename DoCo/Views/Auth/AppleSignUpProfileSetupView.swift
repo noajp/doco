@@ -221,33 +221,9 @@ struct AppleSignUpProfileSetupView: View {
                         .buttonStyle(PlainButtonStyle())
 
                         VStack(alignment: .leading, spacing: 4) {
-                            (
-                                Text("I agree to the ")
-                                    .foregroundColor(MinimalDesign.Colors.textSecondary)
-                                +
-                                Text("Terms of Service")
-                                    .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
-                                    .underline()
-                                +
-                                Text(", ")
-                                    .foregroundColor(MinimalDesign.Colors.textSecondary)
-                                +
-                                Text("Privacy Policy")
-                                    .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
-                                    .underline()
-                                +
-                                Text(", and ")
-                                    .foregroundColor(MinimalDesign.Colors.textSecondary)
-                                +
-                                Text("Community Guidelines")
-                                    .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
-                                    .underline()
-                                +
-                                Text(". I understand that there is zero tolerance for objectionable content or abusive behavior.")
-                                    .foregroundColor(MinimalDesign.Colors.textSecondary)
-                            )
-                            .font(.system(size: 13))
-                            .fixedSize(horizontal: false, vertical: true)
+                            Text(Self.termsAgreementAttributedText)
+                                .font(.system(size: 13))
+                                .fixedSize(horizontal: false, vertical: true)
 
                             HStack(spacing: 12) {
                                 NavigationLink(destination: TermsOfServiceView()) {
@@ -397,7 +373,7 @@ struct AppleSignUpProfileSetupView: View {
                 let fileName = "\(session.user.id.uuidString).jpg"
                 _ = try await supabase.storage
                     .from("avatars")
-                    .upload(path: fileName, file: imageData, options: .init(contentType: "image/jpeg"))
+                    .upload(fileName, data: imageData, options: .init(contentType: "image/jpeg"))
 
                 // Public URLを生成
                 avatarUrl = try (await supabase).storage
@@ -449,6 +425,34 @@ struct AppleSignUpProfileSetupView: View {
         }
 
         isLoading = false
+    }
+}
+
+// MARK: - Terms agreement attributed string
+
+extension AppleSignUpProfileSetupView {
+    static var termsAgreementAttributedText: AttributedString {
+        let linkColor = Color(red: 0.0, green: 0.55, blue: 0.75)
+        let mutedColor = MinimalDesign.Colors.textSecondary
+
+        func segment(_ text: String, link: Bool) -> AttributedString {
+            var s = AttributedString(text)
+            s.foregroundColor = link ? linkColor : mutedColor
+            if link {
+                s.underlineStyle = .single
+            }
+            return s
+        }
+
+        var s = AttributedString()
+        s.append(segment("I agree to the ", link: false))
+        s.append(segment("Terms of Service", link: true))
+        s.append(segment(", ", link: false))
+        s.append(segment("Privacy Policy", link: true))
+        s.append(segment(", and ", link: false))
+        s.append(segment("Community Guidelines", link: true))
+        s.append(segment(". I understand that there is zero tolerance for objectionable content or abusive behavior.", link: false))
+        return s
     }
 }
 

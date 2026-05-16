@@ -121,28 +121,13 @@ final class MapManagerEdgeCaseTests: XCTestCase {
     // MARK: - 境界値: Coordinate Offset Boundary Tests
 
     func testCoordinateOffset_withZeroScreenHeight() {
-        // Given: Zero screen height (edge case)
-        let screenHeight: CGFloat = 0
-        let verticalPixels: CGFloat = 100
-
-        // When: Calculate offset
-        let offsetCoordinate = mapManager.coordinateOffset(verticalPixels: verticalPixels, screenHeight: screenHeight)
-
-        // Then: Should handle division by zero gracefully (result would be infinite/NaN)
-        // In this case, we just verify it doesn't crash
-        XCTAssertTrue(true, "Should not crash with zero screen height")
+        // Smoke test: zero screen height (division by zero edge case) should not crash.
+        _ = mapManager.coordinateOffset(verticalPixels: 100, screenHeight: 0)
     }
 
     func testCoordinateOffset_withNegativeScreenHeight() {
-        // Given: Negative screen height
-        let screenHeight: CGFloat = -844
-        let verticalPixels: CGFloat = 100
-
-        // When: Calculate offset
-        let offsetCoordinate = mapManager.coordinateOffset(verticalPixels: verticalPixels, screenHeight: screenHeight)
-
-        // Then: Should not crash
-        XCTAssertTrue(true, "Should not crash with negative screen height")
+        // Smoke test: negative screen height should not crash.
+        _ = mapManager.coordinateOffset(verticalPixels: 100, screenHeight: -844)
     }
 
     func testCoordinateOffset_withExtremelyLargePixelOffset() {
@@ -239,25 +224,25 @@ final class MapManagerEdgeCaseTests: XCTestCase {
     }
 
     func testDisplayMode_justAboveFullSizeThreshold() {
-        // Given: Just above fullSize threshold
+        // Given: Just above fullSize threshold (0.05); should fall into thumbnailLarge band (<= 0.2)
         mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.050001, longitudeDelta: 0.050001)
 
         // When: Get display mode
         let mode = mapManager.currentDisplayMode
 
-        // Then: Should be thumbnail
-        XCTAssertEqual(mode, .thumbnail)
+        // Then: Should be thumbnailLarge
+        XCTAssertEqual(mode, .thumbnailLarge)
     }
 
-    func testDisplayMode_atExactThumbnailThreshold() {
-        // Given: Exactly at thumbnail threshold (0.5)
+    func testDisplayMode_atExactThumbnailSmallThreshold() {
+        // Given: Exactly at thumbnailSmall threshold (0.5)
         mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.5, longitudeDelta: 0.5)
 
         // When: Get display mode
         let mode = mapManager.currentDisplayMode
 
-        // Then: Should be thumbnail
-        XCTAssertEqual(mode, .thumbnail)
+        // Then: Should be thumbnailSmall
+        XCTAssertEqual(mode, .thumbnailSmall)
     }
 
     func testDisplayMode_atExactDotThreshold() {
@@ -342,8 +327,8 @@ final class MapManagerEdgeCaseTests: XCTestCase {
         mapManager.posts = posts
         Thread.sleep(forTimeInterval: 0.1)
 
-        // Then: Should handle close posts (may adjust or keep as is depending on min distance)
-        XCTAssertTrue(true, "Should not crash with very close posts")
+        // Then: Posts array should be preserved (adjustment is internal)
+        XCTAssertEqual(mapManager.posts.count, posts.count)
     }
 
     // MARK: - 境界値: Post Filtering Boundary Tests
@@ -356,8 +341,7 @@ final class MapManagerEdgeCaseTests: XCTestCase {
                 locationName: "Location",
                 text: "Post \(i)",
                 authorName: "User\(i)",
-                authorId: "user\(i)",
-                likeCount: i % 10
+                authorId: "user\(i)"
             )
         }
 
@@ -379,8 +363,7 @@ final class MapManagerEdgeCaseTests: XCTestCase {
                 locationName: "Location",
                 text: "Post \(i)",
                 authorName: "User\(i)",
-                authorId: "user\(i)",
-                likeCount: i
+                authorId: "user\(i)"
             )
         }
 
@@ -686,9 +669,8 @@ final class MapManagerEdgeCaseTests: XCTestCase {
         // When: Get display mode
         let mode = mapManager.displayMode(for: textPost)
 
-        // Then: Should use text threshold (0.05)
-        // At 0.08 span, should be thumbnail mode
-        XCTAssertEqual(mode, .thumbnail)
+        // Then: Should use text threshold (0.05); 0.08 falls within thumbnailLargeThreshold (0.2)
+        XCTAssertEqual(mode, .thumbnailLarge)
     }
 
     func testDisplayMode_forPostWithImageData() {

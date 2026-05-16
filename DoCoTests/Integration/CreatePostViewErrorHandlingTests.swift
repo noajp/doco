@@ -193,10 +193,8 @@ final class CreatePostViewErrorHandlingTests: XCTestCase {
         // When: Try to create post
         let expectation = XCTestExpectation(description: "Should handle invalid location")
 
-        viewModel.createPost { success in
-            // Then: May fail or be rejected
-            // At minimum, should not crash
-            XCTAssertTrue(true, "Should not crash with invalid location")
+        viewModel.createPost { _ in
+            // Then: Smoke test — completion handler is invoked without crashing
             expectation.fulfill()
         }
 

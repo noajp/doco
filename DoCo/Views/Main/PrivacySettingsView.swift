@@ -105,7 +105,7 @@ struct PrivacySettingsView: View {
         .navigationTitle("Privacy")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            locationAuthStatus = CLLocationManager.authorizationStatus()
+            locationAuthStatus = CLLocationManager().authorizationStatus
             Task { await loadPrivacy() }
         }
     }

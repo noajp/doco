@@ -183,39 +183,23 @@ final class MapLocationServiceTests: XCTestCase {
     // MARK: - Location Services Control Tests
 
     func testStartLocationServices_doesNotCrash() {
-        // When: Start location services
+        // Smoke test: test passes if no exception is thrown.
         locationService.startLocationServices()
-
-        // Then: Should not crash
-        // (In actual app with permissions, this would start updates)
-        XCTAssertTrue(true, "Starting location services should not crash")
     }
 
     func testStopLocationServices_doesNotCrash() {
-        // Given: Location services may or may not be running
-
-        // When: Stop location services
+        // Smoke test: test passes if no exception is thrown.
         locationService.stopLocationServices()
-
-        // Then: Should not crash
-        XCTAssertTrue(true, "Stopping location services should not crash")
     }
 
     func testRequestLocation_doesNotCrash() {
-        // When: Request location
+        // Smoke test: test passes if no exception is thrown.
         locationService.requestLocation()
-
-        // Then: Should not crash
-        // (May not get location in unit test environment)
-        XCTAssertTrue(true, "Requesting location should not crash")
     }
 
     func testRequestLocationPermission_doesNotCrash() {
-        // When: Request location permission (legacy method)
+        // Smoke test: test passes if no exception is thrown.
         locationService.requestLocationPermission()
-
-        // Then: Should not crash
-        XCTAssertTrue(true, "Requesting location permission should not crash")
     }
 
     // MARK: - Location Availability Tests
