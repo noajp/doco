@@ -34,7 +34,17 @@ final class MapLocationServiceTests: XCTestCase {
 
         // Then: Should have default values
         XCTAssertNil(locationService.location, "Initial location should be nil")
-        XCTAssertEqual(locationService.isLocationAvailable, false, "Location should not be available initially")
+
+        // isLocationAvailable は authorizationStatus と整合していること。
+        // シミュレータが既に位置情報許可を持っている場合は true、なければ false。
+        // どちらでも production コードの不変条件は「auth status と一致」なのでそれを検証する。
+        let isAuthorized = locationService.authorizationStatus == .authorizedWhenInUse
+            || locationService.authorizationStatus == .authorizedAlways
+        XCTAssertEqual(
+            locationService.isLocationAvailable, isAuthorized,
+            "isLocationAvailable must reflect current authorizationStatus"
+        )
+
         XCTAssertEqual(locationService.annotations.count, 0, "Should have no annotations initially")
     }
 

@@ -394,7 +394,7 @@ class MapManager: ObservableObject {
     // 機能名: adjustPostPositions
     // 機能概要: 投稿カードが重ならないように位置を調整
     // 処理内容: 作成日時順でソートし、既存投稿と20m以上離れるよう位置を微調整
-    private func adjustPostPositions() {
+    func adjustPostPositions() {
         adjustedPostPositions.removeAll()
 
         guard currentDisplayMode == .fullSize else { return }

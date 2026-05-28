@@ -280,22 +280,27 @@ final class SecureKeychain {
 
     /// Clear all keychain items for this app
     func clearAll() throws {
-        let itemTypes: [KeychainItemType] = [
-            .generic(account: ""),
-            .internetPassword(server: "", account: ""),
-            .certificate(label: ""),
-            .key(applicationTag: "")
+        // kSecAttrService is only valid for kSecClassGenericPassword — for other
+        // classes we scope by kSecClass alone, which is bounded by the app's
+        // keychain sandbox (no explicit access group → per-app).
+        let classes: [(secClass: CFString, scopedByService: Bool)] = [
+            (kSecClassGenericPassword, true),
+            (kSecClassInternetPassword, false),
+            (kSecClassCertificate, false),
+            (kSecClassKey, false)
         ]
 
-        for itemType in itemTypes {
-            let query: [String: Any] = [
-                kSecClass as String: itemType.secClass,
-                kSecAttrService as String: serviceIdentifier
+        for (secClass, scopedByService) in classes {
+            var query: [String: Any] = [
+                kSecClass as String: secClass
             ]
+            if scopedByService {
+                query[kSecAttrService as String] = serviceIdentifier
+            }
 
             let status = SecItemDelete(query as CFDictionary)
             if status != errSecSuccess && status != errSecItemNotFound {
-                SecureLogger.shared.warning("Failed to clear keychain items of type \(itemType): \(status)")
+                SecureLogger.shared.warning("Failed to clear keychain items of class \(secClass): \(status)")
             }
         }
 
@@ -306,12 +311,13 @@ final class SecureKeychain {
 
     private func buildBaseQuery(for itemType: KeychainItemType, key: String) -> [String: Any] {
         var query: [String: Any] = [
-            kSecClass as String: itemType.secClass,
-            kSecAttrService as String: serviceIdentifier
+            kSecClass as String: itemType.secClass
         ]
 
         switch itemType {
         case .generic(let account):
+            // kSecAttrService is only valid for kSecClassGenericPassword
+            query[kSecAttrService as String] = serviceIdentifier
             query[kSecAttrAccount as String] = account.isEmpty ? key : account
         case .internetPassword(let server, let account):
             query[kSecAttrServer as String] = server

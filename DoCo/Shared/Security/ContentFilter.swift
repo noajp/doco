@@ -59,8 +59,11 @@ enum ContentFilter {
             (#"\b(i('?| a)?m?\s*gonna\s*kill\s*you)\b"#,    .violence),
             (#"\b(beat\s*you\s*to\s*death)\b"#,             .violence),
             // Japanese (basic samples)
-            (#"(死ね|殺す|自殺しろ|首吊れ)"#,                  .selfHarm),
+            // 注: violence パターンを selfHarm より先に置くこと。
+            // "殺してやる" は "殺す" を含むため、順序を逆にすると
+            // 他者への殺害予告が誤って "selfHarm" として分類されてしまう。
             (#"(殺してやる|刺し殺す|半殺し)"#,                  .violence),
+            (#"(死ね|殺す|自殺しろ|首吊れ)"#,                  .selfHarm),
             (#"(エロ動画|児童ポルノ|ロリポルノ)"#,                .sexual),
             // Generic hate
             (#"\b(white\s*power|sieg\s*heil|kkk)\b"#,       .hate),

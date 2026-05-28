@@ -51,11 +51,11 @@ class CreatePostViewModel: ObservableObject {
     //###########################################################################
 
     var isButtonDisabled: Bool {
-        postText.isEmpty || weightedCharacterCount > maxWeightedCount
+        postText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || weightedCharacterCount > maxWeightedCount
     }
 
     var isPostActionEnabled: Bool {
-        !postText.isEmpty && weightedCharacterCount <= maxWeightedCount && !isSubmitting
+        !postText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && weightedCharacterCount <= maxWeightedCount && !isSubmitting
     }
 
     var weightedCharacterCount: Double {
@@ -83,6 +83,7 @@ class CreatePostViewModel: ObservableObject {
     func createPost(completion: @escaping (Bool) -> Void) {
         guard isPostActionEnabled else {
             logger.warning("Post creation attempted with invalid state")
+            completion(false)
             return
         }
 
