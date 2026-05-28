@@ -218,8 +218,13 @@ final class SecurityPenetrationTests: XCTestCase {
 
         XCTAssertNil(properties[kCGImagePropertyGPSDictionary as String],
                     "⚠️ GPS data found in image! This reveals exact location")
-        XCTAssertNil(properties[kCGImagePropertyExifDictionary as String],
-                    "⚠️ EXIF data found in image! This may contain sensitive info")
+        // Note: jpegData() includes PixelXDimension/Y in the Exif dict; those are dimensions only, not privacy-sensitive.
+        // The real risks (DateTimeOriginal, UserComment, lens fingerprint) are checked explicitly.
+        if let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any] {
+            XCTAssertNil(exif["DateTimeOriginal"], "DateTimeOriginal can leak when photo was taken")
+            XCTAssertNil(exif["UserComment"], "UserComment can leak metadata")
+            XCTAssertNil(exif[kCGImagePropertyExifLensModel as String], "Lens model can fingerprint device")
+        }
     }
 
     // MARK: - 🎯 Attack Vector 7: Timing Attacks

@@ -16,6 +16,8 @@ final class AuthenticationIntegrationTests: XCTestCase {
         // Reset authentication state
         AuthManager.shared.isAuthenticated = false
         AuthManager.shared.currentUser = nil
+        // Reset rate-limit state so each test starts with a clean counter
+        AuthManager.clearRateLimitRecords()
     }
 
     // MARK: - Sign Up Flow Integration Tests

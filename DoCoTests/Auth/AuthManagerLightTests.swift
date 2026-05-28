@@ -10,6 +10,12 @@ import XCTest
 @MainActor
 final class AuthManagerLightTests: XCTestCase {
 
+    override func setUp() {
+        super.setUp()
+        // Reset rate-limit state so each test starts with a clean counter
+        AuthManager.clearRateLimitRecords()
+    }
+
     // MARK: - Device Security Info Tests
     func testGetDeviceSecurityInfo_hasExpectedKeys() {
         let info = AuthManager.shared.getDeviceSecurityInfo()
