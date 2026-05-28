@@ -111,4 +111,56 @@ final class SecureKeychainTests: XCTestCase {
         let result = keychain.isBiometryAvailable()
         XCTAssertTrue(result == true || result == false)
     }
+
+    // MARK: - InternetPassword item type
+    // clearAll() と buildBaseQuery() で kSecAttrService が generic 以外のクラスに
+    // 不正に付与されていた問題のリグレッション防止。
+
+    func testStore_internetPassword_canStoreAndRetrieve() throws {
+        let key = "doco_test_internet_\(UUID().uuidString)"
+        let server = "test.doco.app"
+        let account = "user_\(UUID().uuidString)"
+        let itemType: SecureKeychain.KeychainItemType = .internetPassword(server: server, account: account)
+
+        struct Token: Codable, Equatable {
+            let access: String
+            let expiresAt: Int
+        }
+        let original = Token(access: "internet-token-xyz", expiresAt: 1_800_000_000)
+
+        // 前回のリーク分があれば掃除
+        try? keychain.delete(for: key, itemType: itemType)
+
+        try keychain.store(original, for: key, itemType: itemType)
+        let retrieved = try keychain.retrieve(Token.self, for: key, itemType: itemType)
+        XCTAssertEqual(retrieved, original)
+
+        // 後片付け
+        try keychain.delete(for: key, itemType: itemType)
+        XCTAssertFalse(keychain.exists(for: key, itemType: itemType))
+    }
+
+    func testClearAll_removesInternetPasswordItems() throws {
+        let key = "doco_test_clearall_internet_\(UUID().uuidString)"
+        let server = "clearall.doco.app"
+        let account = "user_\(UUID().uuidString)"
+        let itemType: SecureKeychain.KeychainItemType = .internetPassword(server: server, account: account)
+
+        struct Token: Codable { let value: String }
+        let payload = Token(value: "to-be-cleared")
+
+        try? keychain.delete(for: key, itemType: itemType)
+        try keychain.store(payload, for: key, itemType: itemType)
+        XCTAssertTrue(
+            keychain.exists(for: key, itemType: itemType),
+            "前提条件: clearAll() 前は internetPassword アイテムが存在しているべき"
+        )
+
+        try keychain.clearAll()
+
+        XCTAssertFalse(
+            keychain.exists(for: key, itemType: itemType),
+            "clearAll() は internetPassword クラスのアイテムも削除すべき (kSecAttrService が無効だったため以前は素通りしていた)"
+        )
+    }
 }
