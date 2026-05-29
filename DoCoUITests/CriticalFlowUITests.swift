@@ -67,7 +67,12 @@ final class CriticalFlowUITests: XCTestCase {
         // 2. Map view should be visible and interactive
         let mapView = app.maps.firstMatch
         if mapView.exists {
-            XCTAssertTrue(mapView.isHittable, "Map should be interactive")
+            // ※ exists だけでは hittable ではないことがある (初期ローディング中等)。
+            //   hittable まで待ってから interaction を検証する。
+            let predicate = NSPredicate(format: "isHittable == true")
+            let expectation = XCTNSPredicateExpectation(predicate: predicate, object: mapView)
+            let waitResult = XCTWaiter.wait(for: [expectation], timeout: TestConstants.defaultTimeout)
+            XCTAssertEqual(waitResult, .completed, "Map should become interactive")
 
             // 3. Basic map interaction should work
             mapView.tap()

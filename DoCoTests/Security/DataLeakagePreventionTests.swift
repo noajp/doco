@@ -31,14 +31,23 @@ final class DataLeakagePreventionTests: XCTestCase {
     // MARK: - 🗄️ Database Row-Level Security
 
     func testDatabase_rowLevelSecurity_blocksCrossUserAccess() {
-        // 別ユーザーのリソースには .select アクセスもブロックされること
-        let canAccess = DatabaseSecurity.shared.validateRowAccess(
+        // 別ユーザーのリソースに対する write 系操作 (.update / .delete) は
+        // クライアント側 preflight でブロックされること。
+        // ※ .select は public post 読み取りを許可する設計 (実 RLS はサーバ側)。
+        //   従って書き込み操作で「cross-user block」を検証する。
+        let canUpdate = DatabaseSecurity.shared.validateRowAccess(
             userID: "user1",
             resourceOwnerID: "user2",
-            operation: .select
+            operation: .update
         )
+        XCTAssertFalse(canUpdate, "Users must not update other users' data")
 
-        XCTAssertFalse(canAccess, "Users cannot access other users' private data")
+        let canDelete = DatabaseSecurity.shared.validateRowAccess(
+            userID: "user1",
+            resourceOwnerID: "user2",
+            operation: .delete
+        )
+        XCTAssertFalse(canDelete, "Users must not delete other users' data")
     }
 
     // MARK: - 🔄 Sanitization

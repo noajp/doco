@@ -576,6 +576,12 @@ class AuthManager: AuthServiceProtocol {
         return true
     }
 
+    /// レート制限記録を全クリア（テスト・サインアウト時の状態リセット用）
+    static func clearRateLimitRecords() {
+        rateLimitRecords.removeAll()
+        UserDefaults.standard.removeObject(forKey: rateLimitStorageKey)
+    }
+
     // MARK: - Session Validation
 
     func validateSession() async throws -> Bool {

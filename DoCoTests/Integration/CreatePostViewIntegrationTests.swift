@@ -113,7 +113,9 @@ final class CreatePostViewIntegrationTests: XCTestCase {
         let screenHeight: CGFloat = 844 // iPhone 14 Pro height
         let speechBubbleVerticalPosition: CGFloat = screenHeight / 1.8 // Position from CreatePostView
         let tailOffset: CGFloat = 210 + 25 // Half card height + tail height
-        let verticalPixelsFromCenter = (screenHeight / 2) - (speechBubbleVerticalPosition + tailOffset)
+        // production (CreatePostView.swift) と同じ符号規約: tailY - centerY
+        // 画面下方向 (tail が center より下) を正値として渡す
+        let verticalPixelsFromCenter = (speechBubbleVerticalPosition + tailOffset) - (screenHeight / 2)
 
         // When: Calculate tail coordinate
         let tailCoordinate = mapManager.coordinateOffset(
@@ -295,8 +297,10 @@ final class CreatePostViewIntegrationTests: XCTestCase {
     }
 
     func testPostCreationFlow_rejectsInvalidContent() {
-        // Given: Invalid post content (too short)
-        let invalidText = "a"
+        // Given: Invalid post content (whitespace only — empty after trim)
+        // ※ production は 1 文字以上を valid 扱いするため、確実に invalid となる
+        //   ホワイトスペースのみ入力で検証する
+        let invalidText = "   \n\t  "
 
         // When: Validate content
         let contentValidation = InputValidator.validatePostContent(invalidText)

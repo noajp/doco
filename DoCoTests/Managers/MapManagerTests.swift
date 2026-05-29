@@ -159,7 +159,9 @@ final class MapManagerTests: XCTestCase {
 
     func testVisiblePosts_farDistance_showsNoPosts() {
         // Given: Far distance mode with posts
-        mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.5, longitudeDelta: 0.5)
+        // ※ cluster mode は span > dotThreshold (1.0) が必要。
+        //   span 0.5 は thumbnailSmall になるため、cluster トリガには 2.0 を使用。
+        mapManager.region.span = MKCoordinateSpan(latitudeDelta: 2.0, longitudeDelta: 2.0)
         mapManager.posts = createTestPosts(count: 10)
 
         // When: Get visible posts
@@ -496,8 +498,11 @@ final class MapManagerTests: XCTestCase {
 
     // MARK: - 正常系: Display Mode Per Post Tests
     func testDisplayModeForPost_photoPost_usesPhotoThreshold() {
-        // Given: Photo post at 0.08 latitudeDelta (~8km)
-        mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
+        // Given: Photo post at 0.04 latitudeDelta
+        // ※ text threshold (0.05) より小、photo threshold (0.005) より大 の領域。
+        //   この span では text post なら fullSize になるが、photo post は
+        //   thumbnailLarge に落ちる ─ photo の方が厳しい threshold を使うことを検証。
+        mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.04, longitudeDelta: 0.04)
 
         let photoPost = Post(
             location: CLLocationCoordinate2D(latitude: 35.6762, longitude: 139.6503),
@@ -511,8 +516,8 @@ final class MapManagerTests: XCTestCase {
         // When: Get display mode for photo post
         let mode = mapManager.displayMode(for: photoPost)
 
-        // Then: Should be full size (threshold is 0.1 for photos)
-        XCTAssertEqual(mode, MapManager.DisplayMode.fullSize)
+        // Then: photo post は fullSizePhotoThreshold (0.005) を超えるため thumbnailLarge
+        XCTAssertEqual(mode, MapManager.DisplayMode.thumbnailLarge)
     }
 
     func testDisplayModeForPost_textOnlyPost_usesTextThreshold() {

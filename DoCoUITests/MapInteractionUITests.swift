@@ -136,6 +136,12 @@ final class MapInteractionUITests: XCTestCase {
 
         let targetElement = mapView.exists ? mapView : anyScrollable
 
+        // pinch は element の frame から座標を計算するため、isHittable でないと
+        // INFINITY 座標になり NSInternalInconsistencyException を投げる。
+        guard waitForElementToBeHittable(targetElement) else {
+            throw XCTSkip("Map/scrollable element not hittable - simulator state issue")
+        }
+
         // When: Pinch to zoom in
         performPinchGesture(on: targetElement, scale: 2.0)
 
@@ -150,6 +156,12 @@ final class MapInteractionUITests: XCTestCase {
         let anyScrollable = app.otherElements.firstMatch
 
         let targetElement = mapView.exists ? mapView : anyScrollable
+
+        // simulator がロック状態 / element が hittable でない場合は skip
+        // (上記同様 pinch が INFINITY 座標で失敗する)
+        guard waitForElementToBeHittable(targetElement) else {
+            throw XCTSkip("Map/scrollable element not hittable - simulator state issue")
+        }
 
         // When: Pinch to zoom out
         performPinchGesture(on: targetElement, scale: 0.5)
