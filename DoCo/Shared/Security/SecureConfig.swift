@@ -132,8 +132,18 @@ struct SecureConfig {
     }
     
     // Non-blocking, synchronous accessor used for early initialization paths
-    // Falls back to Keychain -> Info.plist -> Secrets.plist without async calls
+    // Falls back to SecureKeychain -> Keychain -> Info.plist -> Secrets.plist
+    // ※ secureKeychain.retrieveString は synchronous (throws) で biometric prompt
+    //   なしに動作するため、sync context から呼んでも non-blocking。
+    //   これがないと async getter が一度走った後の cold state で sync が空文字を
+    //   返す問題が発生する。
     func supabaseURLSync() -> String {
+        // SecureKeychain (async getter が保存先として使うもの) も確認
+        if let secureURL = try? secureKeychain.retrieveString(for: KeychainKey.supabaseURL.rawValue),
+           !isPlaceholder(secureURL) {
+            return secureURL
+        }
+
         if let keychainURL = getFromKeychain(key: .supabaseURL), !isPlaceholder(keychainURL) {
             return keychainURL
         }

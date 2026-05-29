@@ -52,6 +52,14 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(persistedFalse, false)
     }
 
+    func testDefaultAnonymousPosting_toggle() {
+        let settings = AppSettings.shared
+        let original = settings.defaultAnonymousPosting
+        settings.defaultAnonymousPosting.toggle()
+        XCTAssertEqual(settings.defaultAnonymousPosting, !original)
+        // tearDown が UserDefaults を退避値に戻すため明示的な restore は不要
+    }
+
     // MARK: - isLocationAuthorized
 
     func testIsLocationAuthorized_returnsBool() {

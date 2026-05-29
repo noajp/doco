@@ -147,6 +147,10 @@ final class DoCoUITests: XCTestCase {
         XCTAssertGreaterThan(tabButtons.count, 0, "Should have at least one tab")
 
         // Test navigation to each tab
+        // ※ DoCo は iOS 26 の Tab(role: .search) を使用しており、Search タブは
+        //   検索オーバーレイ起動のアクションボタン的挙動で、通常タブのように
+        //   isSelected が true にならない。selection 検証からは除外する。
+        let actionRoleTabLabels: Set<String> = ["Search", "検索"]
         var previousTabTitle: String?
         for i in 0..<min(tabButtons.count, 5) { // Test up to 5 tabs
             let tabButton = tabButtons.element(boundBy: i)
@@ -159,8 +163,10 @@ final class DoCoUITests: XCTestCase {
 
                 // Wait for tab content to load and verify selection
                 Thread.sleep(forTimeInterval: TestConstants.animationTimeout)
-                XCTAssertTrue(tabButton.isSelected || tabButton.value(forKey: "isSelected") as? Bool == true,
-                             "Tab '\(tabTitle)' should be selected after tap")
+                if !actionRoleTabLabels.contains(tabTitle) {
+                    XCTAssertTrue(tabButton.isSelected || tabButton.value(forKey: "isSelected") as? Bool == true,
+                                 "Tab '\(tabTitle)' should be selected after tap")
+                }
 
                 previousTabTitle = tabTitle
             }

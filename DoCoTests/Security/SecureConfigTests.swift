@@ -51,9 +51,16 @@ final class SecureConfigTests: XCTestCase {
     }
 
     func testSupabaseAnonKey_isReasonableLength() {
-        // Supabase の anon key は JWT で通常 200 文字以上
+        // Supabase の anon key は 2 形式存在する:
+        //   - Legacy JWT 形式: "eyJ..." で 200 文字以上
+        //   - New publishable key 形式: "sb_publishable_..." で 40 文字程度
+        // どちらか一方を満たしていれば valid。
         let key = config.supabaseAnonKey
-        XCTAssertGreaterThan(key.count, 100,
-                             "supabaseAnonKey looks too short to be a real JWT: \(key.count) chars")
+        let isLegacyJWT = key.hasPrefix("eyJ") && key.count >= 100
+        let isPublishableKey = key.hasPrefix("sb_publishable_") && key.count >= 30
+        XCTAssertTrue(isLegacyJWT || isPublishableKey,
+                      "supabaseAnonKey does not match expected format. " +
+                      "Expected JWT (eyJ..., 100+ chars) or publishable key (sb_publishable_..., 30+ chars). " +
+                      "Got \(key.count) chars, prefix: '\(key.prefix(20))'")
     }
 }

@@ -1,7 +1,8 @@
 //======================================================================
 // MARK: - SmallManagerTests.swift
 // Purpose: 小型ファイル一括テスト (FollowManager, NotificationService,
-//          AppSettings, MapSearchViewModel, TermsService.acceptTerms)
+//          MapSearchViewModel, TermsService.acceptTerms)
+//          ※AppSettings は DoCoTests/Unit/AppSettingsTests.swift に集約
 // Path: DoCoTests/Managers/SmallManagerTests.swift
 //======================================================================
 
@@ -162,51 +163,6 @@ final class NotificationServiceTests: XCTestCase {
         let svc = NotificationService.shared
         await svc.markAllAsRead()
         XCTAssertGreaterThanOrEqual(svc.unreadCount, 0)
-    }
-}
-
-// MARK: - AppSettings
-
-@MainActor
-final class AppSettingsTests: XCTestCase {
-
-    func testDefaultAnonymousPosting_defaultIsFalse() {
-        // UserDefaults をクリアしてから初期化されたものの値を確認
-        UserDefaults.standard.removeObject(forKey: "app_settings_default_anonymous_posting")
-        // シングルトンは既に初期化済みなので、現在値だけ確認 (false でも true でも persistence は機能している)
-        let settings = AppSettings.shared
-        XCTAssertNotNil(settings)
-    }
-
-    func testDefaultAnonymousPosting_setterPersistsToUserDefaults() {
-        let settings = AppSettings.shared
-        settings.defaultAnonymousPosting = true
-        XCTAssertEqual(
-            UserDefaults.standard.bool(forKey: "app_settings_default_anonymous_posting"),
-            true
-        )
-
-        settings.defaultAnonymousPosting = false
-        XCTAssertEqual(
-            UserDefaults.standard.bool(forKey: "app_settings_default_anonymous_posting"),
-            false
-        )
-    }
-
-    func testDefaultAnonymousPosting_toggle() {
-        let settings = AppSettings.shared
-        let original = settings.defaultAnonymousPosting
-        settings.defaultAnonymousPosting.toggle()
-        XCTAssertEqual(settings.defaultAnonymousPosting, !original)
-        // restore
-        settings.defaultAnonymousPosting = original
-    }
-
-    func testIsLocationAuthorized_returnsBool() {
-        let settings = AppSettings.shared
-        // 環境によらず Bool が取得できれば OK (シミュレータ依存)
-        let _ = settings.isLocationAuthorized
-        XCTAssertTrue(true)
     }
 }
 

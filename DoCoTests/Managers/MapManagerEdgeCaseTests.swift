@@ -286,8 +286,9 @@ final class MapManagerEdgeCaseTests: XCTestCase {
         mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
 
         // When: Trigger adjustment
-        mapManager.posts = posts
-        Thread.sleep(forTimeInterval: 0.1)
+        // ※ production の adjustPostPositions は postManager.$posts の購読経由で
+        //   呼ばれる。mapManager.posts への直接代入では発火しないため、明示的に呼び出す。
+        mapManager.adjustPostPositions()
 
         // Then: Posts should be adjusted to different positions
         let adjustedPositions = posts.map { mapManager.getAdjustedPosition(for: $0.id, originalLocation: $0.location) }
@@ -452,7 +453,8 @@ final class MapManagerEdgeCaseTests: XCTestCase {
 
     func testCleanupExpiredPosts_withAllExpiredPosts() {
         // Given: All posts are expired
-        let oldDate = Date(timeIntervalSinceNow: -25 * 3600) // 25 hours ago
+        // ※ Post.defaultLifetime は 7 日。25 時間前は未期限のため 8 日前を使用
+        let oldDate = Date(timeIntervalSinceNow: -8 * 24 * 3600) // 8 days ago
         let expiredPosts = (0..<10).map { i in
             Post(
                 createdAt: oldDate,
@@ -476,8 +478,9 @@ final class MapManagerEdgeCaseTests: XCTestCase {
 
     func testCleanupExpiredPosts_withMixOfExpiredAndFresh() {
         // Given: Mix of expired and fresh posts
-        let oldDate = Date(timeIntervalSinceNow: -25 * 3600)
-        let recentDate = Date(timeIntervalSinceNow: -1 * 3600)
+        // ※ Post.defaultLifetime は 7 日。expired は 8 日前、fresh は 1 時間前
+        let oldDate = Date(timeIntervalSinceNow: -8 * 24 * 3600) // 8 days ago (expired)
+        let recentDate = Date(timeIntervalSinceNow: -1 * 3600)   // 1 hour ago (fresh)
 
         let posts = [
             Post(createdAt: oldDate, location: CLLocationCoordinate2D(latitude: 35.6762, longitude: 139.6503),
@@ -685,14 +688,16 @@ final class MapManagerEdgeCaseTests: XCTestCase {
         )
 
         mapManager.posts = [imagePost]
-        mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
+        // span 0.04: text post は fullSize (<=0.05) だが、photo post は
+        // fullSizePhotoThreshold (0.005) を超えるため thumbnailLarge になる。
+        // この差で「photo は text より厳しい threshold を使う」ことを検証。
+        mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.04, longitudeDelta: 0.04)
 
         // When: Get display mode
         let mode = mapManager.displayMode(for: imagePost)
 
-        // Then: Should use photo threshold (0.1)
-        // At 0.08 span, should be fullSize
-        XCTAssertEqual(mode, MapManager.DisplayMode.fullSize)
+        // Then: photo は fullSizePhotoThreshold (0.005) を超えるため thumbnailLarge
+        XCTAssertEqual(mode, MapManager.DisplayMode.thumbnailLarge)
     }
 
     func testDisplayMode_forPostWithImageUrl() {
@@ -708,12 +713,13 @@ final class MapManagerEdgeCaseTests: XCTestCase {
         )
 
         mapManager.posts = [urlPost]
-        mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
+        // imageUrl のみでも photo post として扱われる想定
+        mapManager.region.span = MKCoordinateSpan(latitudeDelta: 0.04, longitudeDelta: 0.04)
 
         // When: Get display mode
         let mode = mapManager.displayMode(for: urlPost)
 
-        // Then: Should treat as photo post
-        XCTAssertEqual(mode, MapManager.DisplayMode.fullSize)
+        // Then: photo post として fullSizePhotoThreshold (0.005) が使われ thumbnailLarge
+        XCTAssertEqual(mode, MapManager.DisplayMode.thumbnailLarge)
     }
 }
