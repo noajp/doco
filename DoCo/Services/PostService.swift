@@ -84,6 +84,24 @@ class PostService: ObservableObject {
         }
     }
 
+    /// Defense-in-depth: drop posts authored by users the current user has blocked.
+    /// Production RLS already hides blocked authors' posts (the posts SELECT policy has a
+    /// NOT EXISTS user_blocks clause), but filtering client-side guarantees blocking holds
+    /// even if that RLS policy ever regresses or a non-Supabase data path is added — and it
+    /// mirrors the block filter already applied in SearchViewModel.
+    /// NOTE: `blockedUserIds` are stored lowercase (Postgres uuid text), whereas
+    /// `post.authorId` is an uppercase Swift `UUID.uuidString`; both sides are lowercased
+    /// so the comparison actually matches. Anonymous posts (authorId == "anonymous") are
+    /// never treated as blocked.
+    private func filterBlockedPosts(_ posts: [Post]) -> [Post] {
+        let blockedIds = BlockService.shared.blockedUserIds
+        guard !blockedIds.isEmpty else { return posts }
+        return posts.filter { post in
+            if post.isAnonymous { return true }
+            return !blockedIds.contains(post.authorId.lowercased())
+        }
+    }
+
     //###########################################################################
     // MARK: - Fetch Operations
     // Function: fetchUserPosts
@@ -188,7 +206,7 @@ class PostService: ObservableObject {
             }
 
             secureLogger.info("Successfully fetched \(posts.count) posts for user \(maskedId(userId))")
-            return posts
+            return filterBlockedPosts(posts)
 
         } catch {
             let nsError = error as NSError
@@ -310,7 +328,7 @@ class PostService: ObservableObject {
             }
 
             // Filter out private account posts from non-followed users
-            self.posts = await filterPrivateAccountPosts(allPosts, privateUserIds: privateUserIds)
+            self.posts = filterBlockedPosts(await filterPrivateAccountPosts(allPosts, privateUserIds: privateUserIds))
         } catch {
             if Task.isCancelled {
                 secureLogger.info("fetchPostsInBounds cancelled")
@@ -407,7 +425,7 @@ class PostService: ObservableObject {
                     )
                 }
 
-                self.posts = await filterPrivateAccountPosts(allPosts, privateUserIds: privateUserIds)
+                self.posts = filterBlockedPosts(await filterPrivateAccountPosts(allPosts, privateUserIds: privateUserIds))
 
                 secureLogger.info("Successfully fetched \(posts.count) posts (attempt #\(attempt))")
                 return
