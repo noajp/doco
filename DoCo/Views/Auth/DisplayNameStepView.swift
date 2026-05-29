@@ -116,7 +116,7 @@ struct DisplayNameStepView: View {
     }
 
     private func createAccount() async {
-        ConsoleLogger.shared.forceLog("DisplayNameStepView: Creating account for \(email)")
+        ConsoleLogger.shared.forceLog("DisplayNameStepView: Creating account")
         do {
             try await authManager.signUp(
                 email: email,

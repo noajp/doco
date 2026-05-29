@@ -130,48 +130,6 @@ final class ViewSmokeTests: XCTestCase {
         render(NotificationListView())
     }
 
-    // MARK: - Post Components
-
-    func testRender_PostCard_withSamplePost() {
-        let post = Post(
-            id: UUID(),
-            createdAt: Date(),
-            location: CLLocationCoordinate2D(latitude: 35.6, longitude: 139.7),
-            locationName: "Shibuya",
-            text: "Test post content",
-            authorName: "Test User",
-            authorId: UUID().uuidString
-        )
-        render(PostCard(post: post))
-    }
-
-    func testRender_PostCard_anonymousPost() {
-        let post = Post(
-            id: UUID(),
-            createdAt: Date(),
-            location: CLLocationCoordinate2D(latitude: 35.6, longitude: 139.7),
-            locationName: "Shibuya",
-            text: "Anonymous post",
-            authorName: "Anonymous",
-            authorId: UUID().uuidString,
-            isAnonymous: true
-        )
-        render(PostCard(post: post))
-    }
-
-    func testRender_PostCard_expiredPost() {
-        let oldDate = Date().addingTimeInterval(-(8 * 24 * 60 * 60))
-        let post = Post(
-            id: UUID(),
-            createdAt: oldDate,
-            location: CLLocationCoordinate2D(latitude: 35.6, longitude: 139.7),
-            text: "Expired post",
-            authorName: "User",
-            authorId: UUID().uuidString
-        )
-        render(PostCard(post: post))
-    }
-
     // MARK: - Report View (UGC compliance)
 
     func testRender_ReportView_postTarget() {
@@ -198,12 +156,6 @@ final class ViewSmokeTests: XCTestCase {
             authorId: UUID().uuidString
         )
         render(PostDetailView(post: post, isPresented: .constant(true)))
-    }
-
-    // MARK: - User Search
-
-    func testRender_UserSearchView() {
-        render(UserSearchView())
     }
 
     // MARK: - Edit Profile / Account

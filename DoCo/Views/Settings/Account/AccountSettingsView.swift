@@ -48,7 +48,7 @@ struct AccountSettingsView: View {
                 }
             }
         } message: {
-            Text("Are you sure you want to delete your account? This action cannot be undone. All your posts, likes, and follows will be permanently deleted.")
+            Text("Are you sure you want to delete your account? This action cannot be undone. All your posts, profile, follows, and uploaded photos will be permanently deleted.")
         }
         .alert("Account Deleted", isPresented: $showingDeleteSuccess) {
             Button("OK", role: .cancel) { }

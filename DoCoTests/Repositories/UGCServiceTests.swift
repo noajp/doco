@@ -17,7 +17,7 @@ final class UGCServiceTests: XCTestCase {
         // DB に格納されるraw valueが変わると過去のレポートが壊れる
         XCTAssertEqual(ReportReason.spam.rawValue, "spam")
         XCTAssertEqual(ReportReason.harassment.rawValue, "harassment")
-        XCTAssertEqual(ReportReason.hateSpech.rawValue, "hate_speech")
+        XCTAssertEqual(ReportReason.hateSpeech.rawValue, "hate_speech")
         XCTAssertEqual(ReportReason.nudity.rawValue, "nudity")
         XCTAssertEqual(ReportReason.violence.rawValue, "violence")
         XCTAssertEqual(ReportReason.selfHarm.rawValue, "self_harm")
@@ -41,7 +41,7 @@ final class UGCServiceTests: XCTestCase {
         // UI に表示される文言が安易に変更されないように
         XCTAssertEqual(ReportReason.spam.displayName, "Spam")
         XCTAssertEqual(ReportReason.harassment.displayName, "Harassment or Bullying")
-        XCTAssertEqual(ReportReason.hateSpech.displayName, "Hate Speech")
+        XCTAssertEqual(ReportReason.hateSpeech.displayName, "Hate Speech")
         XCTAssertEqual(ReportReason.nudity.displayName, "Nudity or Sexual Content")
         XCTAssertEqual(ReportReason.violence.displayName, "Violence or Threats")
         XCTAssertEqual(ReportReason.selfHarm.displayName, "Self-Harm")
@@ -59,8 +59,8 @@ final class UGCServiceTests: XCTestCase {
 
     func testReportReason_hateSpeechDisplayUsesProperCapitalization() {
         // App Store審査でレビュアーが「分類が雑」と判断するのを防ぐため、表示は適切な英語表記
-        XCTAssertTrue(ReportReason.hateSpech.displayName.contains("Hate"))
-        XCTAssertTrue(ReportReason.hateSpech.displayName.contains("Speech"))
+        XCTAssertTrue(ReportReason.hateSpeech.displayName.contains("Hate"))
+        XCTAssertTrue(ReportReason.hateSpeech.displayName.contains("Speech"))
     }
 
     // MARK: - BlockedUserInfo Struct
