@@ -343,7 +343,7 @@ struct SignUpView: View {
     //###########################################################################
 
     private func signUp() async {
-        ConsoleLogger.shared.forceLog("SignUpView: Starting sign up for \(email)")
+        ConsoleLogger.shared.forceLog("SignUpView: Starting sign up")
 
         // Validate username one more time before signup
         guard usernameAvailable == true else {

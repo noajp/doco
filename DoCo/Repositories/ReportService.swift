@@ -15,7 +15,7 @@ import Supabase
 enum ReportReason: String, CaseIterable, Identifiable {
     case spam = "spam"
     case harassment = "harassment"
-    case hateSpech = "hate_speech"
+    case hateSpeech = "hate_speech"
     case nudity = "nudity"
     case violence = "violence"
     case selfHarm = "self_harm"
@@ -28,7 +28,7 @@ enum ReportReason: String, CaseIterable, Identifiable {
         switch self {
         case .spam: return "Spam"
         case .harassment: return "Harassment or Bullying"
-        case .hateSpech: return "Hate Speech"
+        case .hateSpeech: return "Hate Speech"
         case .nudity: return "Nudity or Sexual Content"
         case .violence: return "Violence or Threats"
         case .selfHarm: return "Self-Harm"
