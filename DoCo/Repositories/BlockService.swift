@@ -36,16 +36,17 @@ class BlockService: ObservableObject {
     @Published var blockedUserIds: Set<String> = []
 
     // MARK: - Dependencies
-    private let supabase: SupabaseClient
+    /// DB I/O は BlockStore 経由。テストはモックを注入して副作用を検証できる。
+    private let store: BlockStore
     private let logger = SecureLogger.shared
 
     // MARK: - Initialization
     private convenience init() {
-        self.init(supabaseClient: supabaseSync)
+        self.init(store: SupabaseBlockStore(supabase: supabaseSync))
     }
 
-    init(supabaseClient: SupabaseClient) {
-        self.supabase = supabaseClient
+    init(store: BlockStore) {
+        self.store = store
     }
 
     //###########################################################################
@@ -57,25 +58,10 @@ class BlockService: ObservableObject {
 
     func loadBlockedUsers() async {
         do {
-            let session = try await supabase.auth.session
-            let userId = session.user.id.uuidString
-
-            let result = try await supabase
-                .from("user_blocks")
-                .select("blocked_id")
-                .eq("blocker_id", value: userId)
-                .execute()
-
-            struct BlockRecord: Decodable {
-                let blocked_id: String
-            }
-
-            let decoder = JSONDecoder()
-            let records = try decoder.decode([BlockRecord].self, from: result.data)
-            blockedUserIds = Set(records.map { $0.blocked_id })
-
+            let userId = try await store.currentUserId()
+            let ids = try await store.fetchBlockedIds(blockerId: userId)
+            blockedUserIds = Set(ids)
             logger.info("Loaded \(blockedUserIds.count) blocked users")
-
         } catch {
             logger.error("Failed to load blocked users: \(error.localizedDescription)")
         }
@@ -90,19 +76,10 @@ class BlockService: ObservableObject {
 
     func blockUser(userId: String) async -> Bool {
         do {
-            let session = try await supabase.auth.session
-            let currentUserId = session.user.id.uuidString.lowercased()
+            let currentUserId = try await store.currentUserId().lowercased()
             let blockedId = userId.lowercased()
 
-            let blockData: [String: AnyJSON] = [
-                "blocker_id": .string(currentUserId),
-                "blocked_id": .string(blockedId)
-            ]
-
-            try await supabase
-                .from("user_blocks")
-                .insert(blockData)
-                .execute()
+            try await store.insertBlock(blockerId: currentUserId, blockedId: blockedId)
 
             // Update local cache
             blockedUserIds.insert(blockedId)
@@ -114,17 +91,8 @@ class BlockService: ObservableObject {
             PostService.shared.posts.removeAll { $0.authorId.lowercased() == userId.lowercased() }
 
             // モデレーション用: ブロックイベントをreportsテーブルに自動記録（開発者に通知）
-            let moderationReport: [String: AnyJSON] = [
-                "reporter_id": .string(currentUserId),
-                "target_type": .string("user"),
-                "target_id": .string(userId),
-                "reason": .string("user_blocked"),
-                "description": .string("User was blocked. Content automatically removed from blocker's feed.")
-            ]
-            _ = try? await supabase
-                .from("reports")
-                .insert(moderationReport)
-                .execute()
+            // ※ best-effort（失敗してもブロック自体は成功扱い）
+            try? await store.insertModerationReport(reporterId: currentUserId, targetUserId: userId)
 
             logger.info("User blocked and moderation log created")
             return true
@@ -144,15 +112,9 @@ class BlockService: ObservableObject {
 
     func unblockUser(userId: String) async -> Bool {
         do {
-            let session = try await supabase.auth.session
-            let currentUserId = session.user.id.uuidString
+            let currentUserId = try await store.currentUserId()
 
-            try await supabase
-                .from("user_blocks")
-                .delete()
-                .eq("blocker_id", value: currentUserId)
-                .eq("blocked_id", value: userId)
-                .execute()
+            try await store.deleteBlock(blockerId: currentUserId, blockedId: userId)
 
             // Update local cache
             blockedUserIds.remove(userId)
@@ -186,41 +148,15 @@ class BlockService: ObservableObject {
 
     func getBlockedUsers() async -> [BlockedUserInfo] {
         do {
-            let session = try await supabase.auth.session
-            let userId = session.user.id.uuidString
+            let userId = try await store.currentUserId()
 
-            // Step 1: Get blocked user IDs
-            let blockResult = try await supabase
-                .from("user_blocks")
-                .select("id, blocked_id, created_at")
-                .eq("blocker_id", value: userId)
-                .order("created_at", ascending: false)
-                .execute()
-
-            struct BlockRecord: Decodable {
-                let id: String
-                let blocked_id: String
-                let created_at: String
-            }
-
-            let records = try JSONDecoder().decode([BlockRecord].self, from: blockResult.data)
+            // Step 1: Get blocked user records
+            let records = try await store.fetchBlockRows(blockerId: userId)
             guard !records.isEmpty else { return [] }
 
             // Step 2: Fetch profiles for blocked users
             let blockedIds = records.map { $0.blocked_id }
-            let profileResult = try await supabase
-                .from("profiles")
-                .select("id, display_name, avatar_url")
-                .in("id", values: blockedIds)
-                .execute()
-
-            struct ProfileInfo: Decodable {
-                let id: String
-                let display_name: String?
-                let avatar_url: String?
-            }
-
-            let profiles = (try? JSONDecoder().decode([ProfileInfo].self, from: profileResult.data)) ?? []
+            let profiles = try await store.fetchProfiles(ids: blockedIds)
             let profileMap = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
 
             let dateFormatter = ISO8601DateFormatter()
@@ -256,20 +192,10 @@ class BlockService: ObservableObject {
 
         do {
             // Remove current user following blocked user
-            try await supabase
-                .from("follows")
-                .delete()
-                .eq("follower_id", value: currentId)
-                .eq("following_id", value: blockedId)
-                .execute()
+            try await store.deleteFollow(followerId: currentId, followingId: blockedId)
 
             // Remove blocked user following current user
-            try await supabase
-                .from("follows")
-                .delete()
-                .eq("follower_id", value: blockedId)
-                .eq("following_id", value: currentId)
-                .execute()
+            try await store.deleteFollow(followerId: blockedId, followingId: currentId)
 
             // Invalidate FollowManager cache
             FollowManager.shared.invalidateCache(for: blockedUserId)
