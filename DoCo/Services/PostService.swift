@@ -53,6 +53,24 @@ class PostService: ObservableObject {
 
         let followingIds = await getFollowingIds(userId: currentUserId)
 
+        return applyPrivateAccountFilter(
+            posts,
+            privateUserIds: privateUserIds,
+            currentUserIdLower: currentUserIdLower,
+            followingIds: followingIds
+        )
+    }
+
+    /// Pure filtering rule extracted from `filterPrivateAccountPosts` so it can be unit-tested
+    /// without the network round-trip that fetches `followingIds`. `internal` for @testable.
+    /// Rule: keep anonymous posts, own posts, and posts from non-private authors; keep a
+    /// private author's posts only when the viewer follows them.
+    func applyPrivateAccountFilter(
+        _ posts: [Post],
+        privateUserIds: Set<String>,
+        currentUserIdLower: String,
+        followingIds: Set<String>
+    ) -> [Post] {
         return posts.filter { post in
             // Anonymous posts: use userId from post model which is "anonymous" — always allow
             if post.isAnonymous { return true }
@@ -93,7 +111,8 @@ class PostService: ObservableObject {
     /// `post.authorId` is an uppercase Swift `UUID.uuidString`; both sides are lowercased
     /// so the comparison actually matches. Anonymous posts (authorId == "anonymous") are
     /// never treated as blocked.
-    private func filterBlockedPosts(_ posts: [Post]) -> [Post] {
+    // `internal` (not `private`) so the block-filter rule can be unit-tested via @testable.
+    func filterBlockedPosts(_ posts: [Post]) -> [Post] {
         let blockedIds = BlockService.shared.blockedUserIds
         guard !blockedIds.isEmpty else { return posts }
         return posts.filter { post in
@@ -633,7 +652,9 @@ class PostService: ObservableObject {
     // Processing: Extract fields → Handle anonymous flag → Return Post
     //###########################################################################
 
-    private func mapDatabasePostToPost(_ dbPost: DatabasePost) -> Post {
+    // `internal` (not `private`) so the DatabasePost -> Post mapping (anonymous handling,
+    // nil profile/avatar fallback, optional flags) can be unit-tested via @testable.
+    func mapDatabasePostToPost(_ dbPost: DatabasePost) -> Post {
         let name: String
         let avatar: String?
         let userid: String?
