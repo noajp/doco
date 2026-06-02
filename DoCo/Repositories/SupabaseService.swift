@@ -643,8 +643,11 @@ class SupabaseService: ObservableObject {
 
     // MARK: - User Search
 
-    /// Sanitize user search query to prevent SQL injection and pattern matching exploits
-    private func sanitizeSearchQuery(_ query: String) -> String {
+    /// Sanitize user search query to prevent SQL injection and pattern matching exploits.
+    /// `static` + `internal` (pure function, no instance state) so it can be unit-tested
+    /// without instantiating SupabaseService (which has a private init). This is a
+    /// CLAUDE.md-mandated injection-prevention path, so it must be verified.
+    static func sanitizeSearchQuery(_ query: String) -> String {
         var sanitized = query
 
         // Limit query length to prevent DoS
@@ -683,7 +686,7 @@ class SupabaseService: ObservableObject {
         }
 
         // Sanitize the query to prevent SQL injection
-        let sanitizedQuery = sanitizeSearchQuery(query)
+        let sanitizedQuery = Self.sanitizeSearchQuery(query)
 
         guard !sanitizedQuery.isEmpty else {
             secureLogger.warning("Search query was empty after sanitization")
