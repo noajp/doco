@@ -429,69 +429,33 @@ class AuthManager: AuthServiceProtocol {
 
         let client = await supabase
 
-        // Delete in order of dependencies
-        // 1. Delete notifications
-        try await client
-            .from("notifications")
-            .delete()
-            .or("recipient_id.eq.\(userId),actor_id.eq.\(userId)")
-            .execute()
-
-        // 2. Delete follows (both directions)
-        try await client
-            .from("follows")
-            .delete()
-            .or("follower_id.eq.\(userId),following_id.eq.\(userId)")
-            .execute()
-
-        // 3. Get user's post IDs
-        let postsResponse = try await client
-            .from("posts")
-            .select("id")
-            .eq("user_id", value: userId)
-            .execute()
-
-        struct PostId: Decodable { let id: String }
-        let postIds = (try? JSONDecoder().decode([PostId].self, from: postsResponse.data))?.map { $0.id } ?? []
-
-        // 4. Delete notifications on user's posts
-        for postId in postIds {
-            try await client.from("notifications").delete().eq("post_id", value: postId).execute()
-        }
-
-        // 5. Delete user's posts
-        try await client
-            .from("posts")
-            .delete()
-            .eq("user_id", value: userId)
-            .execute()
-
-        // 7. Delete profile
-        try await client
-            .from("profiles")
-            .delete()
-            .eq("id", value: userId)
-            .execute()
-
-        logger.info("User data deleted from database")
-
-        // 8. Delete user's storage files (avatars & posts)
+        // 1. Delete the user's Storage files first (best-effort). Storage is NOT covered by
+        //    the Postgres FK cascade, so it must be removed explicitly — and while the
+        //    user's session JWT is still valid (before the auth-user deletion / signOut).
+        //    deleteUserStorageFiles never throws, so it cannot block the deletion below.
         await deleteUserStorageFiles(userId: userId, client: client)
 
-        // 9. Delete auth.users row via Edge Function (service_role required)
-        // ※ JWT が必要なので signOut の前に呼ぶ
+        // 2. Authoritative deletion: delete the auth.users row via the Edge Function
+        //    (service_role). Every related row — profiles, posts, follows, notifications,
+        //    reports, terms_acceptance, user_blocks — is removed automatically by
+        //    ON DELETE CASCADE (verified against the live schema: auth.users -> profiles ->
+        //    posts -> notifications, plus direct FKs on the rest). We therefore do NOT run
+        //    manual per-table deletes: those were redundant and, because each `try` could
+        //    throw on a transient error before reaching this call, could leave the account
+        //    half-deleted but still present. Deleting only auth.users keeps the flow
+        //    idempotent and retry-safe. Must run before signOut (the function needs the JWT).
         do {
             _ = try await client.functions.invoke(
                 "delete-account",
                 options: FunctionInvokeOptions(method: .post)
             )
-            logger.info("Auth user deleted via Edge Function")
+            logger.info("Auth user deleted via Edge Function (related rows removed by cascade)")
         } catch {
             logger.error("Failed to delete auth user: \(error.localizedDescription)")
             throw AuthError.unknown("認証情報の削除に失敗しました。サポートにお問い合わせください。")
         }
 
-        // 10. Sign out
+        // 3. Sign out
         await signOut()
 
         logger.info("Account deletion completed successfully")
