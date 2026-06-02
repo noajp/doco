@@ -154,17 +154,22 @@ final class SecureLogger: @unchecked Sendable {
         return sanitizedDetails.map { "\($0.key): \($0.value)" }.joined(separator: ", ")
     }
     
-    private func isSensitiveKey(_ key: String) -> Bool {
+    // NOTE: isSensitiveKey / maskSensitiveValue / maskUserID are `internal` (not `private`)
+    // so the masking pipeline can be unit-tested via @testable import (SecureLoggerTests).
+    // They remain module-private; widening to `internal` does not change behavior or the
+    // public API surface. SecureLogger is a non-negotiable security component (CLAUDE.md),
+    // so its masking must be verified, not assumed.
+    func isSensitiveKey(_ key: String) -> Bool {
         let sensitiveKeys = ["password", "token", "key", "secret", "auth", "credential", "email", "id", "pin", "ssn"]
         return sensitiveKeys.contains { key.lowercased().contains($0) }
     }
     
-    private func maskSensitiveValue(_ value: String) -> String {
+    func maskSensitiveValue(_ value: String) -> String {
         guard value.count > 4 else { return "***" }
         return String(value.prefix(2)) + "***" + String(value.suffix(2))
     }
     
-    private func maskUserID(_ userID: String) -> String {
+    func maskUserID(_ userID: String) -> String {
         guard userID.count > 8 else { return "***" }
         return String(userID.prefix(4)) + "***" + String(userID.suffix(4))
     }
