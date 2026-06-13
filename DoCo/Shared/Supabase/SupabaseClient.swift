@@ -36,7 +36,17 @@ class SupabaseManager {
             return
         }
         let key = SecureConfig.shared.supabaseAnonKey
-        _client = SupabaseClient(supabaseURL: url, supabaseKey: key)
+        // Persist the session (access + refresh token) device-only so it is excluded from
+        // backups / device migration (security #8). The SDK default stores it AfterFirstUnlock
+        // (backup-portable). NOTE: switching storage backends logs out any pre-existing session
+        // once (it was written under the old default store) — acceptable pre-launch.
+        _client = SupabaseClient(
+            supabaseURL: url,
+            supabaseKey: key,
+            options: SupabaseClientOptions(
+                auth: SupabaseClientOptions.AuthOptions(storage: DeviceOnlyAuthStorage())
+            )
+        )
     }
 
     var client: SupabaseClient {
