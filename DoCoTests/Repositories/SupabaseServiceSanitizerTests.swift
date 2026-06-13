@@ -46,6 +46,13 @@ final class SupabaseServiceSanitizerTests: XCTestCase {
         XCTAssertEqual(sanitize("a_b"), "a\\_b")        // _ → \_
     }
 
+    func testRemovesAsteriskWildcard() {
+        // PostgREST aliases `*` to `%` inside ilike, bypassing the `%`-escaping above, so a
+        // bare `*` would match every row. It must be stripped.
+        XCTAssertEqual(sanitize("a*b"), "ab")
+        XCTAssertEqual(sanitize("*"), "")
+    }
+
     func testEscapesSingleQuote() {
         XCTAssertEqual(sanitize("O'Brien"), "O''Brien") // ' → ''
     }
