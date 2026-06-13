@@ -109,7 +109,8 @@ struct PostPin: View {
             let textFont = UIFont.systemFont(ofSize: 9, weight: .medium)
             let measuredHeight = measuredTextHeight(for: post.text, width: contentWidth - 16, font: textFont)
             let topPadding: CGFloat = hasImageContent ? 2 : 4
-            let bottomPadding: CGFloat = 2
+            // 本文がバブル下端に張り付かないよう下余白を確保（実レイアウトの .padding(.bottom) と一致させる）
+            let bottomPadding: CGFloat = 8
             textHeight = measuredHeight + topPadding + bottomPadding
         } else {
             textHeight = 0
@@ -326,7 +327,7 @@ struct PostPin: View {
                 let verticalPadding: CGFloat = post.isAnonymous ? 4 : 2
                 captionText(post.text)
                     .padding(.top, hasImage ? 2 : verticalPadding)
-                    .padding(.bottom, 2)
+                    .padding(.bottom, 8)   // 本文下の余白（cardHeight 計算の bottomPadding と一致）
             }
 
             }  // Close VStack
