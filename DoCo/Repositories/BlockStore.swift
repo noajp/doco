@@ -84,8 +84,11 @@ struct SupabaseBlockStore: BlockStore {
             "reporter_id": .string(reporterId),
             "target_type": .string("user"),
             "target_id": .string(targetUserId),
-            "reason": .string("user_blocked"),
-            "description": .string("User was blocked. Content automatically removed from blocker's feed.")
+            // NOTE: reports_reason_check only permits the standard report reasons; "user_blocked"
+            // violated the CHECK so this insert always failed silently (try?), leaving no audit
+            // trail. Use the allowed "other" reason; the description marks it as a block event.
+            "reason": .string("other"),
+            "description": .string("[auto] User was blocked. Content automatically removed from blocker's feed.")
         ]
         try await supabase.from("reports").insert(report).execute()
     }

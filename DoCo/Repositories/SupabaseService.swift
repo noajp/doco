@@ -667,6 +667,7 @@ class SupabaseService: ObservableObject {
             .replacingOccurrences(of: "--", with: "")      // Remove SQL comments
             .replacingOccurrences(of: "/*", with: "")      // Remove block comment start
             .replacingOccurrences(of: "*/", with: "")      // Remove block comment end
+            .replacingOccurrences(of: "*", with: "")       // Remove PostgREST ilike wildcard (* is aliased to %, bypassing the % escaping above)
 
         // Remove null characters
         sanitized = sanitized.replacingOccurrences(of: "\0", with: "")

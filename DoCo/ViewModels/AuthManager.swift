@@ -696,6 +696,16 @@ class AuthManager: AuthServiceProtocol {
     ///   DOCO_DEV_AUTH=1 → 有効化（必須）
     ///   DOCO_DEV_USER_ID=<uuid> → 指定ユーザーでログイン（省略時は最新ユーザー）
     func enableDevelopmentAuth() {
+        // Defense-in-depth: this is already #if DEBUG, but refuse outright if an App Store /
+        // TestFlight receipt is present (i.e. a distributed build) — closes the residual risk
+        // of this credential-less impersonation backdoor shipping if DEBUG is ever mis-defined
+        // in a release/archive configuration.
+        if let receiptURL = Bundle.main.appStoreReceiptURL,
+           FileManager.default.fileExists(atPath: receiptURL.path) {
+            logger.warning("Development auth refused: running in a distributed (App Store/TestFlight) build")
+            return
+        }
+
         guard ProcessInfo.processInfo.environment["DOCO_DEV_AUTH"] == "1" else {
             logger.info("Development auth skipped (set DOCO_DEV_AUTH=1 to enable)")
             return

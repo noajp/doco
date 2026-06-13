@@ -166,9 +166,13 @@ struct DoCoApp: App {
                     // URLドメインのホワイトリスト検証（ログにはスキームのみ記録）
                     SecureLogger.shared.info("Received Deep Link with scheme: \(url.scheme ?? "unknown")")
 
-                    let allowedHosts = ["kkznkqshpdzlhtuawasm.supabase.co", "supabase.co"]
-                    if let host = url.host, !allowedHosts.contains(where: { host.hasSuffix($0) }) {
-                        SecureLogger.shared.warning("Rejected deep link from untrusted host: \(host)")
+                    // Accept ONLY our exact project host. hasSuffix + the bare "supabase.co"
+                    // apex previously matched any *.supabase.co project (and look-alikes like
+                    // "evilsupabase.co"), and a nil host (custom-scheme link) skipped the check
+                    // entirely — both feed supabase.auth.session(from:) below (session injection).
+                    let expectedHost = "kkznkqshpdzlhtuawasm.supabase.co"
+                    guard url.host == expectedHost else {
+                        SecureLogger.shared.warning("Rejected deep link from untrusted host: \(url.host ?? "nil")")
                         return
                     }
 
