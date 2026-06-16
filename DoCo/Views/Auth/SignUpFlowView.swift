@@ -216,6 +216,13 @@ struct SignUpStep1View: View {
                     try? await supabase.auth.signOut()
                     onError("Account already exists. Please sign in instead.")
                 } else {
+                    // Link the Apple authorizationCode so the tokens can be revoked when
+                    // the account is deleted (App Store requirement). Best-effort.
+                    if let codeData = appleIDCredential.authorizationCode,
+                       let code = String(data: codeData, encoding: .utf8) {
+                        await AuthManager.shared.linkAppleCredential(authorizationCode: code)
+                    }
+
                     // 新規ユーザー → Step 2へ
                     onSuccess(session)
                 }
