@@ -461,6 +461,23 @@ class AuthManager: AuthServiceProtocol {
         logger.info("Account deletion completed successfully")
     }
 
+    /// Link the Sign in with Apple `authorizationCode` to the user's account.
+    /// The `apple-link` Edge Function exchanges it (server-side, using the .p8 key)
+    /// for a long-lived refresh_token and stores it, so the account can be revoked
+    /// at deletion time — required by App Store review for Sign in with Apple.
+    /// Best-effort: never throws, so it can't block the sign-in flow.
+    func linkAppleCredential(authorizationCode: String) async {
+        do {
+            _ = try await (await supabase).functions.invoke(
+                "apple-link",
+                options: FunctionInvokeOptions(method: .post, body: ["code": authorizationCode])
+            )
+            logger.info("Apple credential linked for revocation")
+        } catch {
+            logger.error("Failed to link Apple credential (revocation may be unavailable): \(error.localizedDescription)")
+        }
+    }
+
     /// ユーザーのStorageフォルダ内のファイルを全削除
     private func deleteUserStorageFiles(userId: String, client: SupabaseClient) async {
         let buckets = ["avatars", "posts"]

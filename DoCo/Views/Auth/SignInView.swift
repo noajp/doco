@@ -148,6 +148,13 @@ struct SignInView: View {
 
                 SecureLogger.shared.info("Apple Sign In successful: \(session.user.id)")
 
+                // Link the Apple authorizationCode so the tokens can be revoked when
+                // the account is deleted (App Store requirement). Best-effort.
+                if let codeData = appleIDCredential.authorizationCode,
+                   let code = String(data: codeData, encoding: .utf8) {
+                    await authManager.linkAppleCredential(authorizationCode: code)
+                }
+
                 // プロフィールが存在するかチェック
                 let profileExists = try await checkProfileExists(userId: session.user.id.uuidString)
 
