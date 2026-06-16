@@ -116,19 +116,10 @@ class SupabaseService: ObservableObject {
                 .insert(followData)
                 .execute()
 
-            // Create notification (follow_request for private, follow for public)
-            let notificationType = isTargetPrivate ? "follow_request" : "follow"
-            let notificationData: [String: String] = [
-                "id": UUID().uuidString.lowercased(),
-                "recipient_id": followingUUID.uuidString.lowercased(),
-                "actor_id": currentUserId.uuidString.lowercased(),
-                "type": notificationType,
-                "created_at": ISO8601DateFormatter().string(from: Date())
-            ]
-            _ = try? await supabaseClient
-                .from("notifications")
-                .insert(notificationData)
-                .execute()
+            // NOTE: The follow notification is created server-side by the
+            // `on_follow_created` trigger (status-aware: pending -> follow_request,
+            // accepted -> follow). Inserting it here too produced duplicate
+            // notifications, so the client no longer writes it.
 
             secureLogger.info("Follow \(followStatus) for user \(maskedId(userId))")
             return true

@@ -137,10 +137,13 @@ class PostService: ObservableObject {
                 return []
             }
 
-            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,profiles!inner(display_name,avatar_url,userid,is_private)"
+            // Read from the redacting `posts_feed` view (flat author columns) instead of
+            // joining `profiles` directly: the view blanks the author identity for
+            // is_anonymous posts so the real user_id / profile never reaches the client.
+            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,display_name,avatar_url,userid,is_private"
 
             let response = try await supabaseClient
-                .from("posts")
+                .from("posts_feed")
                 .select(selectColumns)
                 .eq("user_id", value: userUUID.uuidString)
                 .order("created_at", ascending: false)
@@ -161,21 +164,18 @@ class PostService: ObservableObject {
                 let is_anonymous: Bool?
                 let created_at: Date
                 let expires_at: Date?
-                let profiles: ProfileInfo?
-
-                struct ProfileInfo: Decodable {
-                    let display_name: String?
-                    let avatar_url: String?
-                    let userid: String?
-                    let is_private: Bool?
-                }
+                // Flat author columns from posts_feed (NULL for anonymous posts).
+                let display_name: String?
+                let avatar_url: String?
+                let userid: String?
+                let is_private: Bool?
             }
 
             let postsWithProfiles = try decoder.decode([PostWithProfile].self, from: response.data)
 
             // Check if this user's account is private
             let currentUserId = AuthManager.shared.currentUser?.id ?? ""
-            let isTargetPrivate = postsWithProfiles.first?.profiles?.is_private == true
+            let isTargetPrivate = postsWithProfiles.first?.is_private == true
             let isOwnProfile = userId.lowercased() == currentUserId.lowercased()
 
             if isTargetPrivate && !isOwnProfile {
@@ -194,10 +194,10 @@ class PostService: ObservableObject {
                     name = "匿名ユーザー"
                     avatar = nil
                     userid = nil
-                } else if let prof = dbPost.profiles {
-                    name = prof.display_name ?? "ユーザー"
-                    avatar = prof.avatar_url
-                    userid = prof.userid
+                } else if let displayName = dbPost.display_name {
+                    name = displayName
+                    avatar = dbPost.avatar_url
+                    userid = dbPost.userid
                 } else {
                     name = "ユーザー"
                     avatar = nil
@@ -264,10 +264,13 @@ class PostService: ObservableObject {
                 limit = 5000
             }
 
-            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,profiles!inner(display_name,avatar_url,userid,is_private)"
+            // Read from the redacting `posts_feed` view (flat author columns) instead of
+            // joining `profiles` directly: the view blanks the author identity for
+            // is_anonymous posts so the real user_id / profile never reaches the client.
+            let selectColumns = "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,display_name,avatar_url,userid,is_private"
 
             let response = try await supabaseClient
-                .from("posts")
+                .from("posts_feed")
                 .select(selectColumns)
                 .gte("latitude", value: minLat)
                 .lte("latitude", value: maxLat)
@@ -292,14 +295,11 @@ class PostService: ObservableObject {
                 let is_anonymous: Bool?
                 let created_at: Date
                 let expires_at: Date?
-                let profiles: ProfileInfo?
-
-                struct ProfileInfo: Decodable {
-                    let display_name: String?
-                    let avatar_url: String?
-                    let userid: String?
-                    let is_private: Bool?
-                }
+                // Flat author columns from posts_feed (NULL for anonymous posts).
+                let display_name: String?
+                let avatar_url: String?
+                let userid: String?
+                let is_private: Bool?
             }
 
             let postsWithProfiles = try decoder.decode([PostWithProfile].self, from: response.data)
@@ -307,7 +307,7 @@ class PostService: ObservableObject {
             // Collect private user IDs
             var privateUserIds = Set<String>()
             for dbPost in postsWithProfiles {
-                if dbPost.profiles?.is_private == true {
+                if dbPost.is_private == true {
                     privateUserIds.insert(dbPost.user_id.uuidString.lowercased())
                 }
             }
@@ -321,9 +321,9 @@ class PostService: ObservableObject {
                     avatar = nil
                     userid = nil
                 } else {
-                    name = dbPost.profiles?.display_name ?? "Unknown User"
-                    avatar = dbPost.profiles?.avatar_url
-                    userid = dbPost.profiles?.userid
+                    name = dbPost.display_name ?? "Unknown User"
+                    avatar = dbPost.avatar_url
+                    userid = dbPost.userid
                 }
                 return Post(
                     id: dbPost.id,
@@ -383,13 +383,15 @@ class PostService: ObservableObject {
         for attempt in 1...maxAttempts {
             do {
                 let liteMode = attempt > 1
+                // Read from the redacting posts_feed view (flat author columns; blanked for
+                // anonymous posts). Lite mode drops the author columns to shrink the payload.
                 let selectColumns = liteMode
                     ? "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at"
-                    : "*, profiles(*)"
+                    : "id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,display_name,avatar_url,userid,is_private"
                 let limit = liteMode ? 20 : 50
 
                 let response = try await supabaseClient
-                    .from("posts")
+                    .from("posts_feed")
                     .select(selectColumns)
                     .order("created_at", ascending: false)
                     .limit(limit)
@@ -397,11 +399,30 @@ class PostService: ObservableObject {
 
                 let decoder = JSONDecoder()
                 decoder.dateDecodingStrategy = .iso8601
-                let dbPosts = try decoder.decode([DatabasePost].self, from: response.data)
+
+                struct FeedPost: Decodable {
+                    let id: UUID
+                    let user_id: UUID
+                    let content: String
+                    let image_url: String?
+                    let location_name: String?
+                    let latitude: Double
+                    let longitude: Double
+                    let is_public: Bool?
+                    let is_anonymous: Bool?
+                    let created_at: Date
+                    let expires_at: Date?
+                    // Flat author columns from posts_feed (NULL for anonymous posts / lite mode).
+                    let display_name: String?
+                    let avatar_url: String?
+                    let userid: String?
+                    let is_private: Bool?
+                }
+                let dbPosts = try decoder.decode([FeedPost].self, from: response.data)
 
                 var privateUserIds = Set<String>()
                 for dbPost in dbPosts {
-                    if dbPost.profiles?.is_private == true {
+                    if dbPost.is_private == true {
                         privateUserIds.insert(dbPost.user_id.uuidString.lowercased())
                     }
                 }
@@ -414,10 +435,10 @@ class PostService: ObservableObject {
                         name = "匿名ユーザー"
                         avatar = nil
                         userid = nil
-                    } else if let prof = dbPost.profiles, !liteMode {
-                        name = prof.display_name ?? "ユーザー"
-                        avatar = prof.avatar_url
-                        userid = prof.userid
+                    } else if let displayName = dbPost.display_name {
+                        name = displayName
+                        avatar = dbPost.avatar_url
+                        userid = dbPost.userid
                     } else {
                         name = "ユーザー"
                         avatar = nil
@@ -504,7 +525,12 @@ class PostService: ObservableObject {
 
             var imageUrl: String? = nil
             if let imageData = imageData {
-                let fileName = "\(currentUserId.uuidString)/post_\(UUID().uuidString).jpg"
+                // Anonymous posts must NOT store the image under the real user-id folder:
+                // the public object URL would otherwise embed the author's uid and defeat
+                // anonymity. Use a shared, non-identifying `anon/` prefix for those.
+                let fileName = isAnonymous
+                    ? "anon/post_\(UUID().uuidString).jpg"
+                    : "\(currentUserId.uuidString)/post_\(UUID().uuidString).jpg"
 
                 do {
                     _ = try await supabaseClient.storage
@@ -526,13 +552,19 @@ class PostService: ObservableObject {
             let expiresAt = Date().addingTimeInterval(7 * 24 * 60 * 60)
             let expiresAtString = ISO8601DateFormatter().string(from: expiresAt)
 
+            // 位置情報を粗化（小数3桁 ≈ 110m）してから保存する。GPS そのままだと
+            // 投稿者の正確な居場所（自宅など）が DB・公開APIに残ってしまうため、
+            // 書き込み時点で精度を落とす（データ最小化）。地図ピンは街区レベルを維持。
+            let coarseLatitude = (latitude * 1000).rounded() / 1000
+            let coarseLongitude = (longitude * 1000).rounded() / 1000
+
             var postData: [String: AnyJSON] = [
                 "user_id": .string(currentUserId.uuidString),
                 "content": .string(content),
                 "image_url": imageUrl.map { .string($0) } ?? .null,
                 "location_name": locationName.map { .string($0) } ?? .null,
-                "latitude": .double(latitude),
-                "longitude": .double(longitude),
+                "latitude": .double(coarseLatitude),
+                "longitude": .double(coarseLongitude),
                 "is_public": .bool(true),  // 常に公開（匿名でも投稿内容は公開）
                 "expires_at": .string(expiresAtString)
             ]
@@ -579,7 +611,7 @@ class PostService: ObservableObject {
             let newPost = Post(
                 createdAt: Date(),
                 expiresAt: nil,  // 有効期限なし
-                location: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
+                location: CLLocationCoordinate2D(latitude: coarseLatitude, longitude: coarseLongitude),
                 locationName: locationName,
                 imageData: imageData,
                 imageUrl: imageUrl,
