@@ -46,6 +46,7 @@ struct PrivacySettingsView: View {
                         }
                         .padding(.vertical, 12)
                         .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.white.opacity(0.05))
                         .cornerRadius(12)
                     }
@@ -94,6 +95,7 @@ struct PrivacySettingsView: View {
                         }
                         .padding(.vertical, 12)
                         .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.white.opacity(0.05))
                         .cornerRadius(12)
                     }
