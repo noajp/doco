@@ -366,22 +366,28 @@ struct AppleSignUpProfileSetupView: View {
         let trimmedBio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
 
         do {
-            // アバター画像をSupabase Storageにアップロード
+            // アバター画像をSupabase Storageにアップロード（best-effort: 失敗してもアカウント作成は止めない）。
+            // パスは `<小文字uid>/avatar.jpg`（Storage ポリシーはフォルダ先頭=uid を要求する）。
             var avatarUrl: String? = nil
             if let avatarImage = avatarImage,
                let imageData = avatarImage.jpegData(compressionQuality: 0.8) {
-                let fileName = "\(session.user.id.uuidString).jpg"
-                _ = try await supabase.storage
-                    .from("avatars")
-                    .upload(fileName, data: imageData, options: .init(contentType: "image/jpeg"))
+                let uid = session.user.id.uuidString.lowercased()
+                let fileName = "\(uid)/avatar.jpg"
+                do {
+                    _ = try await supabase.storage
+                        .from("avatars")
+                        .upload(fileName, data: imageData, options: .init(contentType: "image/jpeg", upsert: true))
 
-                // Public URLを生成
-                avatarUrl = try (await supabase).storage
-                    .from("avatars")
-                    .getPublicURL(path: fileName)
-                    .absoluteString
+                    // Public URLを生成
+                    avatarUrl = try (await supabase).storage
+                        .from("avatars")
+                        .getPublicURL(path: fileName)
+                        .absoluteString
 
-                SecureLogger.shared.info("Avatar uploaded successfully: \(fileName)")
+                    SecureLogger.shared.info("Avatar uploaded successfully: \(fileName)")
+                } catch {
+                    SecureLogger.shared.error("Avatar upload failed; creating account without a photo: \(error.localizedDescription)")
+                }
             }
 
             // profilesテーブルに保存（emailはauth.usersにあるので不要）
@@ -396,7 +402,7 @@ struct AppleSignUpProfileSetupView: View {
             }
 
             let profileData = ProfileInsert(
-                id: session.user.id.uuidString,
+                id: session.user.id.uuidString.lowercased(),
                 userid: cleanedUserId,
                 display_name: trimmedDisplayName,
                 avatar_url: avatarUrl,

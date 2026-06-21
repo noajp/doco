@@ -515,24 +515,30 @@ struct SignUpStep2View: View {
         do {
             var avatarUrl: String? = nil
 
-            // アバター画像をアップロード
+            // アバター画像をアップロード（best-effort: 失敗してもアカウント作成は止めない）。
+            // パスの uid は小文字に揃える（Storage ポリシー / 既存データの規約に合わせる）。
             if let image = avatarImage,
                let imageData = image.jpegData(compressionQuality: 0.8) {
-                let fileName = "\(session.user.id.uuidString)/avatar.jpg"
-                try await supabase.storage
-                    .from("avatars")
-                    .upload(fileName, data: imageData, options: FileOptions(contentType: "image/jpeg", upsert: true))
+                let uid = session.user.id.uuidString.lowercased()
+                let fileName = "\(uid)/avatar.jpg"
+                do {
+                    try await supabase.storage
+                        .from("avatars")
+                        .upload(fileName, data: imageData, options: FileOptions(contentType: "image/jpeg", upsert: true))
 
-                let supabaseClient = await supabase
-                avatarUrl = try supabaseClient.storage
-                    .from("avatars")
-                    .getPublicURL(path: fileName)
-                    .absoluteString
+                    let supabaseClient = await supabase
+                    avatarUrl = try supabaseClient.storage
+                        .from("avatars")
+                        .getPublicURL(path: fileName)
+                        .absoluteString
+                } catch {
+                    SecureLogger.shared.error("Avatar upload failed; creating account without a photo: \(error.localizedDescription)")
+                }
             }
 
             // プロフィールを作成
             let profileData: [String: AnyJSON] = [
-                "id": .string(session.user.id.uuidString),
+                "id": .string(session.user.id.uuidString.lowercased()),
                 "userid": .string(userId.lowercased()),
                 "display_name": .string(displayName),
                 "bio": .string(bio),
