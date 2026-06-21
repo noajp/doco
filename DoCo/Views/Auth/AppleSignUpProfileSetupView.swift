@@ -72,12 +72,12 @@ struct AppleSignUpProfileSetupView: View {
                                     }
 
                                     Circle()
-                                        .fill(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                        .fill(.white)
                                         .frame(width: 32, height: 32)
                                         .overlay(
                                             Image(systemName: "camera.fill")
                                                 .font(.system(size: 14))
-                                                .foregroundColor(.white)
+                                                .foregroundColor(.black)
                                         )
                                         .offset(x: 35, y: 35)
                                 }
@@ -216,7 +216,7 @@ struct AppleSignUpProfileSetupView: View {
                         Button(action: { agreedToTerms.toggle() }) {
                             Image(systemName: agreedToTerms ? "checkmark.square.fill" : "square")
                                 .font(.system(size: 20))
-                                .foregroundColor(agreedToTerms ? Color(red: 0.0, green: 0.55, blue: 0.75) : MinimalDesign.Colors.textSecondary)
+                                .foregroundColor(agreedToTerms ? .white : MinimalDesign.Colors.textSecondary)
                         }
                         .buttonStyle(PlainButtonStyle())
 
@@ -229,17 +229,17 @@ struct AppleSignUpProfileSetupView: View {
                                 NavigationLink(destination: TermsOfServiceView()) {
                                     Text("Terms")
                                         .font(.system(size: 12, weight: .medium))
-                                        .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                        .foregroundColor(.white)
                                 }
                                 NavigationLink(destination: PrivacyPolicyView()) {
                                     Text("Privacy")
                                         .font(.system(size: 12, weight: .medium))
-                                        .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                        .foregroundColor(.white)
                                 }
                                 NavigationLink(destination: CommunityGuidelinesView()) {
                                     Text("Guidelines")
                                         .font(.system(size: 12, weight: .medium))
-                                        .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                        .foregroundColor(.white)
                                 }
                             }
                             .padding(.top, 2)
@@ -265,18 +265,18 @@ struct AppleSignUpProfileSetupView: View {
                     }) {
                         if isLoading {
                             ProgressView()
-                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                .progressViewStyle(CircularProgressViewStyle(tint: .black))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 16)
                         } else {
                             Text("Complete")
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(.white)
+                                .foregroundColor(.black)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 16)
                         }
                     }
-                    .background(canComplete ? Color(red: 0.0, green: 0.55, blue: 0.75) : Color.gray)
+                    .background(canComplete ? .white : Color.gray)
                     .cornerRadius(12)
                     .padding(.horizontal, 32)
                     .disabled(!canComplete || isLoading)
@@ -432,7 +432,7 @@ struct AppleSignUpProfileSetupView: View {
 
 extension AppleSignUpProfileSetupView {
     static var termsAgreementAttributedText: AttributedString {
-        let linkColor = Color(red: 0.0, green: 0.55, blue: 0.75)
+        let linkColor = Color.white
         let mutedColor = MinimalDesign.Colors.textSecondary
 
         func segment(_ text: String, link: Bool) -> AttributedString {
@@ -517,7 +517,7 @@ struct CountryPickerSheet: View {
                     Button("Cancel") {
                         dismiss()
                     }
-                    .foregroundColor(Color(red: 0.0, green: 0.55, blue: 0.75))
+                    .foregroundColor(.white)
                 }
             }
         }

@@ -80,10 +80,10 @@ struct EULAAcceptanceView: View {
                             HStack {
                                 Text("Terms of Service")
                                     .font(.system(size: 15))
-                                    .foregroundColor(MinimalDesign.Colors.accent)
+                                    .foregroundColor(.white)
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 12))
-                                    .foregroundColor(MinimalDesign.Colors.accent)
+                                    .foregroundColor(.white)
                             }
                         }
 
@@ -91,10 +91,10 @@ struct EULAAcceptanceView: View {
                             HStack {
                                 Text("Community Guidelines")
                                     .font(.system(size: 15))
-                                    .foregroundColor(MinimalDesign.Colors.accent)
+                                    .foregroundColor(.white)
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 12))
-                                    .foregroundColor(MinimalDesign.Colors.accent)
+                                    .foregroundColor(.white)
                             }
                         }
 
@@ -102,10 +102,10 @@ struct EULAAcceptanceView: View {
                             HStack {
                                 Text("Content Moderation Policy")
                                     .font(.system(size: 15))
-                                    .foregroundColor(MinimalDesign.Colors.accent)
+                                    .foregroundColor(.white)
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 12))
-                                    .foregroundColor(MinimalDesign.Colors.accent)
+                                    .foregroundColor(.white)
                             }
                         }
                     }
@@ -115,7 +115,7 @@ struct EULAAcceptanceView: View {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: ageConfirmed ? "checkmark.square.fill" : "square")
                                 .font(.system(size: 22))
-                                .foregroundColor(ageConfirmed ? MinimalDesign.Colors.accent : .white.opacity(0.5))
+                                .foregroundColor(ageConfirmed ? .white : .white.opacity(0.5))
 
                             Text("I confirm that I am at least 17 years old.")
                                 .font(.system(size: 14))
@@ -148,16 +148,16 @@ struct EULAAcceptanceView: View {
                         HStack {
                             if isAccepting {
                                 ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .black))
                             } else {
                                 Text("Agree & Continue")
                                     .font(.system(size: 17, weight: .semibold))
                             }
                         }
-                        .foregroundColor(.white)
+                        .foregroundColor(.black)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
-                        .background(ageConfirmed ? MinimalDesign.Colors.accent : MinimalDesign.Colors.accent.opacity(0.4))
+                        .background(ageConfirmed ? .white : .white.opacity(0.4))
                         .cornerRadius(12)
                     }
                     .disabled(isAccepting || !ageConfirmed)
@@ -175,7 +175,7 @@ struct EULAAcceptanceView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 20))
-                .foregroundColor(MinimalDesign.Colors.accent)
+                .foregroundColor(.white)
                 .frame(width: 28)
 
             VStack(alignment: .leading, spacing: 4) {
