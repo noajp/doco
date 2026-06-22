@@ -44,8 +44,13 @@ AS $function$
 $function$;
 
 REVOKE ALL ON FUNCTION private.is_blocked_between(uuid, uuid) FROM PUBLIC;
-GRANT USAGE ON SCHEMA private TO authenticated;
-GRANT EXECUTE ON FUNCTION private.is_blocked_between(uuid, uuid) TO authenticated;
+-- Grant to BOTH API roles: any role that evaluates the posts SELECT policy must be able
+-- to call the helper. anon currently has no SELECT grant on posts (so it's blocked at the
+-- table-GRANT layer before RLS runs), but granting here future-proofs logged-out browsing
+-- and keeps the policy consistent. The `private` schema is not exposed by PostgREST, so
+-- this is never reachable via /rest/v1/rpc.
+GRANT USAGE ON SCHEMA private TO authenticated, anon;
+GRANT EXECUTE ON FUNCTION private.is_blocked_between(uuid, uuid) TO authenticated, anon;
 
 -- Drop the legacy permissive policy (would OR-bypass the rules), the current policy, and
 -- any earlier public-schema copy of the helper.
