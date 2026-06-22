@@ -105,6 +105,11 @@ struct NotificationRowView: View {
             && viewModel.pendingRequesterIds.contains(notification.actorId.lowercased())
     }
 
+    /// Accept/Reject request in flight — from the view model so it survives row recycling.
+    private var isRequestLoading: Bool {
+        viewModel.inFlightRequestIds.contains(notification.id)
+    }
+
     private var isFollowNotification: Bool {
         notification.type == .follow || notification.type == .follow_request || notification.type == .follow_accepted
     }
@@ -167,7 +172,7 @@ struct NotificationRowView: View {
             // A still-pending follow request -> Accept / Reject. Otherwise (including right
             // after accepting) a follow-back button, so the user can make it mutual.
             if isPendingRequest {
-                if isLoading {
+                if isRequestLoading {
                     ProgressView()
                         .progressViewStyle(CircularProgressViewStyle(tint: .white))
                         .scaleEffect(0.7)
@@ -267,12 +272,11 @@ struct NotificationRowView: View {
     /// On accept the row switches to a follow-back button (Accept only makes them follow
     /// you; following back for a mutual follow is a separate action).
     private func handleRequest(accept: Bool) {
-        isLoading = true
         Task {
-            // Hoisted to the view model: it updates pendingRequesterIds (and drops the row
-            // from the list on reject), so the outcome survives LazyVStack row recycling.
+            // Outcome AND loading state are hoisted to the view model (pendingRequesterIds
+            // / inFlightRequestIds), so both survive LazyVStack row recycling — no local
+            // isLoading here, which would reset on recycle and allow a double-submit.
             _ = await viewModel.respondToFollowRequest(notification, accept: accept)
-            isLoading = false
         }
     }
 }
@@ -335,6 +339,10 @@ class NotificationViewModel: ObservableObject {
     /// IDs (lowercased) of users with a still-pending follow request to me. Used to show
     /// Accept/Reject (instead of a follow-back button) on follow_request notification rows.
     @Published var pendingRequesterIds: Set<String> = []
+    /// Notification ids whose Accept/Reject request is in flight. Hoisted here (not local
+    /// row @State) so the spinner/disabled state survives LazyVStack recycling and the
+    /// user can't double-submit by scrolling away and back mid-request.
+    @Published var inFlightRequestIds: Set<String> = []
 
     func loadNotifications() async {
         isLoading = true
@@ -358,6 +366,10 @@ class NotificationViewModel: ObservableObject {
     /// to a follow-back button), and on reject the notification (which the server deletes)
     /// is dropped from the list.
     func respondToFollowRequest(_ notification: AppNotification, accept: Bool) async -> Bool {
+        guard !inFlightRequestIds.contains(notification.id) else { return false } // ignore double-tap
+        inFlightRequestIds.insert(notification.id)
+        defer { inFlightRequestIds.remove(notification.id) }
+
         let ok = accept
             ? await SupabaseService.shared.acceptFollowRequest(fromUserId: notification.actorId)
             : await SupabaseService.shared.rejectFollowRequest(fromUserId: notification.actorId)
