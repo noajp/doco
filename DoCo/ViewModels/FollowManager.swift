@@ -15,12 +15,19 @@ import Combine
 // Processing: Handle follow state → Call Supabase → Update counts → Notify observers
 //###########################################################################
 
+/// Follow relationship of the current user toward another user.
+enum FollowState: Equatable {
+    case none        // not following, no pending request
+    case pending     // follow request sent to a private account, awaiting approval
+    case following   // following (accepted)
+}
+
 @MainActor
 class FollowManager: ObservableObject {
     static let shared = FollowManager()
 
     // MARK: - Published Properties
-    @Published var followStatusCache: [String: Bool] = [:] // userId -> isFollowing
+    @Published var followStatusCache: [String: FollowState] = [:] // userId -> FollowState
 
     // MARK: - Dependencies
     private let supabaseService: SupabaseService
@@ -46,12 +53,16 @@ class FollowManager: ObservableObject {
     //###########################################################################
 
     func toggleFollow(userId: String) async -> Bool {
-        let currentStatus = await isFollowing(userId: userId)
+        // none -> follow. pending OR following -> unfollow, which also CANCELS a
+        // pending follow request to a private account (the row is deleted regardless
+        // of status). Previously pending was treated as "not following", so tapping
+        // again hit the "already exists" guard and the request could never be cancelled.
+        let state = await followState(userId: userId)
 
-        if currentStatus {
-            return await unfollowUser(userId: userId)
-        } else {
+        if state == .none {
             return await followUser(userId: userId)
+        } else {
+            return await unfollowUser(userId: userId)
         }
     }
 
@@ -61,7 +72,9 @@ class FollowManager: ObservableObject {
         let success = await supabaseService.followUser(userId: userId)
 
         if success {
-            followStatusCache[userId] = true
+            // Public target -> .following, private target -> .pending. Re-derive so the
+            // cache (and any button reading it) shows the correct state.
+            followStatusCache[userId] = await fetchFollowState(userId: userId)
             logger.info("Successfully followed user: \(userId)")
         } else {
             logger.error("Failed to follow user: \(userId)")
@@ -76,7 +89,7 @@ class FollowManager: ObservableObject {
         let success = await supabaseService.unfollowUser(userId: userId)
 
         if success {
-            followStatusCache[userId] = false
+            followStatusCache[userId] = FollowState.none
             logger.info("Successfully unfollowed user: \(userId)")
         } else {
             logger.error("Failed to unfollow user: \(userId)")
@@ -93,16 +106,30 @@ class FollowManager: ObservableObject {
     //###########################################################################
 
     func isFollowing(userId: String) async -> Bool {
-        // Check cache first
-        if let cachedStatus = followStatusCache[userId] {
-            return cachedStatus
+        return await followState(userId: userId) == .following
+    }
+
+    /// Resolve the full follow state (cache-first) so callers can distinguish
+    /// not-following / pending-request / following.
+    func followState(userId: String) async -> FollowState {
+        if let cached = followStatusCache[userId] {
+            return cached
         }
+        let state = await fetchFollowState(userId: userId)
+        followStatusCache[userId] = state
+        return state
+    }
 
-        // Fetch from Supabase
-        let status = await supabaseService.isFollowing(userId: userId)
-        followStatusCache[userId] = status
-
-        return status
+    /// Fetch the authoritative follow state from Supabase (bypasses the cache).
+    /// Single query: resolves accepted / pending / none from one `followStatus` call
+    /// instead of sequential isFollowing + isPendingFollow round-trips. followUser()
+    /// reuses this, so confirming a new follow's state is also a single query.
+    private func fetchFollowState(userId: String) async -> FollowState {
+        switch await supabaseService.followStatus(userId: userId) {
+        case "accepted": return .following
+        case "pending":  return .pending
+        default:         return .none
+        }
     }
 
     //###########################################################################

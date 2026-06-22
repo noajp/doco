@@ -130,8 +130,20 @@ struct NotificationRowView: View {
     // Drive the button from the shared @Published follow cache so it always reflects
     // the real state. A local @State copy could go stale (e.g. after the list reloads)
     // and leave the button showing "Follow" even after a successful follow.
-    private var isFollowing: Bool {
-        followManager.followStatusCache[notification.actorId] ?? false
+    private var followState: FollowState {
+        followManager.followStatusCache[notification.actorId] ?? .none
+    }
+
+    /// Button appearance per follow state (explicit switch over the nested ternaries).
+    private var followButtonStyle: (text: String, foreground: Color, background: Color, stroke: Color) {
+        switch followState {
+        case .following:
+            return ("Following", .white, .black, Color.white.opacity(0.3))
+        case .pending:
+            return ("Requested", .white, .black, Color.white.opacity(0.3))
+        case .none:
+            return ("Follow", .black, .white, .clear)
+        }
     }
 
     var body: some View {
@@ -179,16 +191,17 @@ struct NotificationRowView: View {
                             .scaleEffect(0.7)
                             .frame(width: 90, height: 28)
                     } else {
-                        Text(isFollowing ? "Following" : "Follow")
+                        let style = followButtonStyle
+                        Text(style.text)
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(isFollowing ? .white : .black)
+                            .foregroundColor(style.foreground)
                             .frame(width: 90, height: 28)
                             .background(
                                 RoundedRectangle(cornerRadius: 6)
-                                    .fill(isFollowing ? Color.black : Color.white)
+                                    .fill(style.background)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 6)
-                                            .stroke(isFollowing ? Color.white.opacity(0.3) : Color.clear, lineWidth: 1)
+                                            .stroke(style.stroke, lineWidth: 1)
                                     )
                             )
                     }
@@ -212,7 +225,7 @@ struct NotificationRowView: View {
                 hasChecked = true
                 Task {
                     // Populate the shared cache; the button reads it reactively.
-                    _ = await followManager.isFollowing(userId: notification.actorId)
+                    _ = await followManager.followState(userId: notification.actorId)
                 }
             }
         }

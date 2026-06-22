@@ -232,6 +232,32 @@ class SupabaseService: ObservableObject {
         }
     }
 
+    /// Returns the follow status ("accepted" / "pending") from the current user toward
+    /// `userId`, or nil if there is no follow row. A single query, so callers can resolve
+    /// the full state without separate isFollowing + isPendingFollow round-trips.
+    func followStatus(userId: String) async -> String? {
+        do {
+            guard let currentUserIdString = AuthManager.shared.currentUser?.id,
+                  let currentUserId = UUID(uuidString: currentUserIdString),
+                  let followingUUID = UUID(uuidString: userId) else {
+                return nil
+            }
+            let response = try await supabaseClient
+                .from("follows")
+                .select("status")
+                .eq("follower_id", value: currentUserId.uuidString.lowercased())
+                .eq("following_id", value: followingUUID.uuidString.lowercased())
+                .limit(1)
+                .execute()
+            struct StatusRow: Decodable { let status: String? }
+            let rows = (try? JSONDecoder().decode([StatusRow].self, from: response.data)) ?? []
+            return rows.first?.status
+        } catch {
+            secureLogger.error("Failed to fetch follow status: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     /// Check if current user has a pending follow request for a specific user
     func isPendingFollow(userId: String) async -> Bool {
         do {

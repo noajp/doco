@@ -22,22 +22,30 @@ final class FollowManagerTests: XCTestCase {
     func testFollowStatusCache_manualInsertReadback() {
         let mgr = FollowManager.shared
         mgr.clearCache()
-        mgr.followStatusCache["user-1"] = true
-        XCTAssertEqual(mgr.followStatusCache["user-1"], true)
+        mgr.followStatusCache["user-1"] = FollowState.following
+        XCTAssertEqual(mgr.followStatusCache["user-1"], FollowState.following)
+    }
+
+    func testFollowStatusCache_pendingIsNotFollowing() async {
+        let mgr = FollowManager.shared
+        mgr.clearCache()
+        mgr.followStatusCache["pending-user"] = FollowState.pending
+        let following = await mgr.isFollowing(userId: "pending-user")
+        XCTAssertFalse(following) // a pending request is not "following"
     }
 
     func testInvalidateCache_removesUserEntry() {
         let mgr = FollowManager.shared
-        mgr.followStatusCache["user-target"] = true
+        mgr.followStatusCache["user-target"] = FollowState.following
         mgr.invalidateCache(for: "user-target")
         XCTAssertNil(mgr.followStatusCache["user-target"])
     }
 
     func testInvalidateCache_removesAllCaseVariants() {
         let mgr = FollowManager.shared
-        mgr.followStatusCache["UserID-MIXED"] = true
-        mgr.followStatusCache["userid-mixed"] = true
-        mgr.followStatusCache["USERID-MIXED"] = true
+        mgr.followStatusCache["UserID-MIXED"] = FollowState.following
+        mgr.followStatusCache["userid-mixed"] = FollowState.following
+        mgr.followStatusCache["USERID-MIXED"] = FollowState.following
         mgr.invalidateCache(for: "UserID-MIXED")
         XCTAssertNil(mgr.followStatusCache["UserID-MIXED"])
         XCTAssertNil(mgr.followStatusCache["userid-mixed"])
@@ -47,7 +55,7 @@ final class FollowManagerTests: XCTestCase {
     func testClearCache_removesAllEntries() {
         let mgr = FollowManager.shared
         for i in 0..<10 {
-            mgr.followStatusCache["u-\(i)"] = i % 2 == 0
+            mgr.followStatusCache["u-\(i)"] = (i % 2 == 0) ? FollowState.following : FollowState.none
         }
         XCTAssertEqual(mgr.followStatusCache.count, 10)
         mgr.clearCache()
@@ -56,11 +64,11 @@ final class FollowManagerTests: XCTestCase {
 
     func testIsFollowing_returnsCachedValue() async {
         let mgr = FollowManager.shared
-        mgr.followStatusCache["cached-user"] = true
+        mgr.followStatusCache["cached-user"] = FollowState.following
         let result = await mgr.isFollowing(userId: "cached-user")
         XCTAssertTrue(result)
 
-        mgr.followStatusCache["cached-user-2"] = false
+        mgr.followStatusCache["cached-user-2"] = FollowState.none
         let result2 = await mgr.isFollowing(userId: "cached-user-2")
         XCTAssertFalse(result2)
     }
@@ -68,8 +76,8 @@ final class FollowManagerTests: XCTestCase {
     func testCheckFollowStatus_batchReturnsResults() async {
         let mgr = FollowManager.shared
         mgr.clearCache()
-        mgr.followStatusCache["u-1"] = true
-        mgr.followStatusCache["u-2"] = false
+        mgr.followStatusCache["u-1"] = FollowState.following
+        mgr.followStatusCache["u-2"] = FollowState.none
 
         let results = await mgr.checkFollowStatus(for: ["u-1", "u-2"])
         XCTAssertEqual(results["u-1"], true)
