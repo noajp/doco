@@ -82,7 +82,11 @@ struct NotificationListView: View {
                         }
 
                         ForEach(viewModel.notifications) { notification in
-                            NotificationRowView(notification: notification)
+                            NotificationRowView(
+                                notification: notification,
+                                isPendingRequest: notification.type == .follow_request
+                                    && viewModel.pendingRequesterIds.contains(notification.actorId.lowercased())
+                            )
 
                             if notification.id != viewModel.notifications.last?.id {
                                 Divider()
@@ -118,10 +122,16 @@ struct NotificationListView: View {
 // MARK: - Notification Row
 struct NotificationRowView: View {
     let notification: AppNotification
+    /// True when this is a follow_request that is still awaiting the current user's
+    /// approval — show Accept/Reject instead of a follow-back button.
+    var isPendingRequest: Bool = false
     @EnvironmentObject var followManager: FollowManager
     @State private var isLoading = false
     @State private var hasChecked = false
     @State private var showingProfile = false
+    @State private var requestOutcome: RequestOutcome?
+
+    enum RequestOutcome { case accepted, rejected }
 
     private var isFollowNotification: Bool {
         notification.type == .follow || notification.type == .follow_request || notification.type == .follow_accepted
@@ -182,8 +192,37 @@ struct NotificationRowView: View {
 
             Spacer()
 
-            // Follow back button for follow notifications
-            if isFollowNotification {
+            // A still-pending follow request -> Accept / Reject. Otherwise (including right
+            // after accepting) a follow-back button, so the user can make it mutual.
+            if isPendingRequest && requestOutcome == nil {
+                if isLoading {
+                    ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                        .scaleEffect(0.7)
+                        .frame(width: 90, height: 28)
+                } else {
+                    HStack(spacing: 8) {
+                        Button(action: { handleRequest(accept: true) }) {
+                            Text("Accept")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.black)
+                                .padding(.horizontal, 14)
+                                .frame(height: 28)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(Color.white))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+
+                        Button(action: { handleRequest(accept: false) }) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(width: 28, height: 28)
+                                .background(Circle().fill(Color.white.opacity(0.15)))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+            } else if isFollowNotification && requestOutcome != .rejected {
                 Button(action: { toggleFollow() }) {
                     if isLoading {
                         ProgressView()
@@ -251,6 +290,22 @@ struct NotificationRowView: View {
             isLoading = false
         }
     }
+
+    /// Approve or deny an incoming follow request directly from the notification row.
+    /// On accept the row switches to a follow-back button (Accept only makes them follow
+    /// you; following back for a mutual follow is a separate action).
+    private func handleRequest(accept: Bool) {
+        isLoading = true
+        Task {
+            let ok = accept
+                ? await SupabaseService.shared.acceptFollowRequest(fromUserId: notification.actorId)
+                : await SupabaseService.shared.rejectFollowRequest(fromUserId: notification.actorId)
+            if ok {
+                requestOutcome = accept ? .accepted : .rejected
+            }
+            isLoading = false
+        }
+    }
 }
 
 // MARK: - Notification Model
@@ -309,6 +364,9 @@ class NotificationViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var hasPendingRequests = false
+    /// IDs (lowercased) of users with a still-pending follow request to me. Used to show
+    /// Accept/Reject (instead of a follow-back button) on follow_request notification rows.
+    @Published var pendingRequesterIds: Set<String> = []
 
     func loadNotifications() async {
         isLoading = true
@@ -320,6 +378,7 @@ class NotificationViewModel: ObservableObject {
         // Check for pending follow requests
         let pendingRequests = await SupabaseService.shared.getPendingFollowRequests()
         hasPendingRequests = !pendingRequests.isEmpty
+        pendingRequesterIds = Set(pendingRequests.map { $0.id.lowercased() })
 
         isLoading = false
     }
