@@ -374,12 +374,17 @@ struct AppleSignUpProfileSetupView: View {
                 let uid = session.user.id.uuidString.lowercased()
                 let fileName = "\(uid)/avatar.jpg"
                 do {
-                    _ = try await supabase.storage
+                    let supabaseClient = await supabase
+                    // Resolve the auth token before the FIRST storage request (see note in
+                    // SignUpFlowView): otherwise the upload can go out as anon right after
+                    // sign-in and be rejected by Storage RLS.
+                    _ = try? await supabaseClient.auth.session
+                    _ = try await supabaseClient.storage
                         .from("avatars")
                         .upload(fileName, data: imageData, options: .init(contentType: "image/jpeg", upsert: true))
 
                     // Public URLを生成
-                    avatarUrl = try (await supabase).storage
+                    avatarUrl = try supabaseClient.storage
                         .from("avatars")
                         .getPublicURL(path: fileName)
                         .absoluteString
