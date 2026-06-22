@@ -222,6 +222,9 @@ struct TabBarProfileView: View {
             Task {
                 await loadProfile()
             }
+            // Refresh the unread badge whenever the profile (which hosts the bell) appears,
+            // so a new follow/request shows the red dot without needing an app relaunch.
+            Task { await notificationService.loadUnreadCount() }
         }
         .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
             // Clear data when user signs out
