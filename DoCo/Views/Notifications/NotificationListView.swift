@@ -52,35 +52,8 @@ struct NotificationListView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        // フォローリクエスト（非公開アカウントの場合のみ表示）
-                        if viewModel.hasPendingRequests {
-                            NavigationLink(destination: FollowRequestsView()) {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "person.badge.clock")
-                                        .font(.system(size: 20))
-                                        .foregroundColor(.white)
-                                        .frame(width: 44, height: 44)
-                                        .background(Color.blue.opacity(0.3))
-                                        .clipShape(Circle())
-
-                                    Text("Follow Requests")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundColor(.white)
-
-                                    Spacer()
-
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 14))
-                                        .foregroundColor(.white.opacity(0.4))
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                            }
-
-                            Divider()
-                                .background(Color.white.opacity(0.2))
-                        }
-
+                        // Follow requests appear inline below with Accept/Reject buttons
+                        // (no separate "Follow Requests" entry — it was a duplicate).
                         ForEach(viewModel.notifications) { notification in
                             NotificationRowView(
                                 notification: notification,
@@ -363,7 +336,6 @@ class NotificationViewModel: ObservableObject {
     @Published var notifications: [AppNotification] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
-    @Published var hasPendingRequests = false
     /// IDs (lowercased) of users with a still-pending follow request to me. Used to show
     /// Accept/Reject (instead of a follow-back button) on follow_request notification rows.
     @Published var pendingRequesterIds: Set<String> = []
@@ -375,9 +347,8 @@ class NotificationViewModel: ObservableObject {
         // Load from Supabase
         notifications = await SupabaseService.shared.getNotifications()
 
-        // Check for pending follow requests
+        // Pending follow requests (to mark which notification rows show Accept/Reject)
         let pendingRequests = await SupabaseService.shared.getPendingFollowRequests()
-        hasPendingRequests = !pendingRequests.isEmpty
         pendingRequesterIds = Set(pendingRequests.map { $0.id.lowercased() })
 
         isLoading = false
