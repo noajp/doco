@@ -55,11 +55,7 @@ struct NotificationListView: View {
                         // Follow requests appear inline below with Accept/Reject buttons
                         // (no separate "Follow Requests" entry — it was a duplicate).
                         ForEach(viewModel.notifications) { notification in
-                            NotificationRowView(
-                                notification: notification,
-                                isPendingRequest: notification.type == .follow_request
-                                    && viewModel.pendingRequesterIds.contains(notification.actorId.lowercased())
-                            )
+                            NotificationRowView(notification: notification, viewModel: viewModel)
 
                             if notification.id != viewModel.notifications.last?.id {
                                 Divider()
@@ -95,16 +91,19 @@ struct NotificationListView: View {
 // MARK: - Notification Row
 struct NotificationRowView: View {
     let notification: AppNotification
-    /// True when this is a follow_request that is still awaiting the current user's
-    /// approval — show Accept/Reject instead of a follow-back button.
-    var isPendingRequest: Bool = false
+    @ObservedObject var viewModel: NotificationViewModel
     @EnvironmentObject var followManager: FollowManager
     @State private var isLoading = false
     @State private var hasChecked = false
     @State private var showingProfile = false
-    @State private var requestOutcome: RequestOutcome?
 
-    enum RequestOutcome { case accepted, rejected }
+    /// A follow_request still awaiting approval -> show Accept/Reject. Derived from the
+    /// view model (not local @State) so it survives LazyVStack row recycling on scroll;
+    /// accepting/rejecting updates the view model, which re-renders this row.
+    private var isPendingRequest: Bool {
+        notification.type == .follow_request
+            && viewModel.pendingRequesterIds.contains(notification.actorId.lowercased())
+    }
 
     private var isFollowNotification: Bool {
         notification.type == .follow || notification.type == .follow_request || notification.type == .follow_accepted
@@ -167,7 +166,7 @@ struct NotificationRowView: View {
 
             // A still-pending follow request -> Accept / Reject. Otherwise (including right
             // after accepting) a follow-back button, so the user can make it mutual.
-            if isPendingRequest && requestOutcome == nil {
+            if isPendingRequest {
                 if isLoading {
                     ProgressView()
                         .progressViewStyle(CircularProgressViewStyle(tint: .white))
@@ -195,7 +194,7 @@ struct NotificationRowView: View {
                         .buttonStyle(PlainButtonStyle())
                     }
                 }
-            } else if isFollowNotification && requestOutcome != .rejected {
+            } else if isFollowNotification {
                 Button(action: { toggleFollow() }) {
                     if isLoading {
                         ProgressView()
@@ -270,12 +269,9 @@ struct NotificationRowView: View {
     private func handleRequest(accept: Bool) {
         isLoading = true
         Task {
-            let ok = accept
-                ? await SupabaseService.shared.acceptFollowRequest(fromUserId: notification.actorId)
-                : await SupabaseService.shared.rejectFollowRequest(fromUserId: notification.actorId)
-            if ok {
-                requestOutcome = accept ? .accepted : .rejected
-            }
+            // Hoisted to the view model: it updates pendingRequesterIds (and drops the row
+            // from the list on reject), so the outcome survives LazyVStack row recycling.
+            _ = await viewModel.respondToFollowRequest(notification, accept: accept)
             isLoading = false
         }
     }
@@ -344,14 +340,34 @@ class NotificationViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
 
-        // Load from Supabase
-        notifications = await SupabaseService.shared.getNotifications()
+        // Fetch notifications and pending requests in parallel (independent queries).
+        async let notificationsTask = SupabaseService.shared.getNotifications()
+        async let pendingTask = SupabaseService.shared.getPendingFollowRequests()
+        let (fetchedNotifications, pendingRequests) = await (notificationsTask, pendingTask)
 
-        // Pending follow requests (to mark which notification rows show Accept/Reject)
-        let pendingRequests = await SupabaseService.shared.getPendingFollowRequests()
+        notifications = fetchedNotifications
+        // Mark which notification rows are still-pending requests (show Accept/Reject).
         pendingRequesterIds = Set(pendingRequests.map { $0.id.lowercased() })
 
         isLoading = false
+    }
+
+    /// Accept or reject a follow request from a notification row. Updates shared state so
+    /// the result survives LazyVStack row recycling: the requester is removed from
+    /// pendingRequesterIds (the row stops showing Accept/Reject — for accept it falls back
+    /// to a follow-back button), and on reject the notification (which the server deletes)
+    /// is dropped from the list.
+    func respondToFollowRequest(_ notification: AppNotification, accept: Bool) async -> Bool {
+        let ok = accept
+            ? await SupabaseService.shared.acceptFollowRequest(fromUserId: notification.actorId)
+            : await SupabaseService.shared.rejectFollowRequest(fromUserId: notification.actorId)
+        guard ok else { return false }
+
+        pendingRequesterIds.remove(notification.actorId.lowercased())
+        if !accept {
+            notifications.removeAll { $0.id == notification.id }
+        }
+        return true
     }
 }
 
