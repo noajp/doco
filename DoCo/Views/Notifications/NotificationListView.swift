@@ -134,6 +134,18 @@ struct NotificationRowView: View {
         followManager.followStatusCache[notification.actorId] ?? .none
     }
 
+    /// Button appearance per follow state (explicit switch over the nested ternaries).
+    private var followButtonStyle: (text: String, foreground: Color, background: Color, stroke: Color) {
+        switch followState {
+        case .following:
+            return ("Following", .white, .black, Color.white.opacity(0.3))
+        case .pending:
+            return ("Requested", .white, .black, Color.white.opacity(0.3))
+        case .none:
+            return ("Follow", .black, .white, .clear)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             // Avatar (tappable → profile)
@@ -179,17 +191,17 @@ struct NotificationRowView: View {
                             .scaleEffect(0.7)
                             .frame(width: 90, height: 28)
                     } else {
-                        let active = followState != .none  // following or pending
-                        Text(followState == .following ? "Following" : (followState == .pending ? "Requested" : "Follow"))
+                        let style = followButtonStyle
+                        Text(style.text)
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(active ? .white : .black)
+                            .foregroundColor(style.foreground)
                             .frame(width: 90, height: 28)
                             .background(
                                 RoundedRectangle(cornerRadius: 6)
-                                    .fill(active ? Color.black : Color.white)
+                                    .fill(style.background)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 6)
-                                            .stroke(active ? Color.white.opacity(0.3) : Color.clear, lineWidth: 1)
+                                            .stroke(style.stroke, lineWidth: 1)
                                     )
                             )
                     }

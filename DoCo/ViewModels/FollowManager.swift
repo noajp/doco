@@ -121,14 +121,15 @@ class FollowManager: ObservableObject {
     }
 
     /// Fetch the authoritative follow state from Supabase (bypasses the cache).
+    /// Single query: resolves accepted / pending / none from one `followStatus` call
+    /// instead of sequential isFollowing + isPendingFollow round-trips. followUser()
+    /// reuses this, so confirming a new follow's state is also a single query.
     private func fetchFollowState(userId: String) async -> FollowState {
-        if await supabaseService.isFollowing(userId: userId) {
-            return .following
+        switch await supabaseService.followStatus(userId: userId) {
+        case "accepted": return .following
+        case "pending":  return .pending
+        default:         return .none
         }
-        if await supabaseService.isPendingFollow(userId: userId) {
-            return .pending
-        }
-        return .none
     }
 
     //###########################################################################
