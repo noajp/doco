@@ -522,11 +522,15 @@ struct SignUpStep2View: View {
                 let uid = session.user.id.uuidString.lowercased()
                 let fileName = "\(uid)/avatar.jpg"
                 do {
-                    try await supabase.storage
+                    let supabaseClient = await supabase
+                    // Resolve the auth token before the FIRST storage request. Right after
+                    // sign-in the upload could otherwise be sent before the JWT is ready and
+                    // go out as anon, which Storage RLS rejects even with a correct path.
+                    _ = try? await supabaseClient.auth.session
+                    try await supabaseClient.storage
                         .from("avatars")
                         .upload(fileName, data: imageData, options: FileOptions(contentType: "image/jpeg", upsert: true))
 
-                    let supabaseClient = await supabase
                     avatarUrl = try supabaseClient.storage
                         .from("avatars")
                         .getPublicURL(path: fileName)
