@@ -73,18 +73,20 @@ class SupabaseService: ObservableObject {
                 return false
             }
 
-            // Check if already following or pending
+            // Check if already following or pending (existence only; avoid decoding
+            // `created_at`, which can carry fractional seconds and break the decode —
+            // the old default decoder failed here too, masking existing follows).
             let existing = try await supabaseClient
                 .from("follows")
-                .select()
+                .select("id")
                 .eq("follower_id", value: currentUserId.uuidString.lowercased())
                 .eq("following_id", value: followingUUID.uuidString.lowercased())
                 .execute()
 
-            let decoder = JSONDecoder()
-            let existingFollows = try? decoder.decode([DatabaseFollow].self, from: existing.data)
+            struct FollowExistsRow: Decodable { let id: String }
+            let existingRows = (try? JSONDecoder().decode([FollowExistsRow].self, from: existing.data)) ?? []
 
-            if !(existingFollows?.isEmpty ?? true) {
+            if !existingRows.isEmpty {
                 secureLogger.info("Already following or pending for user \(maskedId(userId))")
                 return true
             }
@@ -210,18 +212,19 @@ class SupabaseService: ObservableObject {
 
             let response = try await supabaseClient
                 .from("follows")
-                .select()
+                .select("id")
                 .eq("follower_id", value: currentUserId.uuidString.lowercased())
                 .eq("following_id", value: followingUUID.uuidString.lowercased())
                 .eq("status", value: "accepted")
                 .execute()
 
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let follows = try? decoder.decode([DatabaseFollow].self, from: response.data)
-
-            let isFollowingResult = !(follows?.isEmpty ?? true)
-            return isFollowingResult
+            // Only check row existence — do NOT decode `created_at`. PostgREST returns
+            // timestamps with fractional seconds (e.g. ...07.735522+00:00) which the
+            // `.iso8601` strategy can't parse, so decoding DatabaseFollow would fail and
+            // make this wrongly return false even when the follow exists.
+            struct FollowExistsRow: Decodable { let id: String }
+            let rows = (try? JSONDecoder().decode([FollowExistsRow].self, from: response.data)) ?? []
+            return !rows.isEmpty
 
         } catch {
             secureLogger.error("Failed to check following status: \(error.localizedDescription)")

@@ -119,13 +119,19 @@ struct NotificationListView: View {
 struct NotificationRowView: View {
     let notification: AppNotification
     @EnvironmentObject var followManager: FollowManager
-    @State private var isFollowing = false
     @State private var isLoading = false
     @State private var hasChecked = false
     @State private var showingProfile = false
 
     private var isFollowNotification: Bool {
         notification.type == .follow || notification.type == .follow_request || notification.type == .follow_accepted
+    }
+
+    // Drive the button from the shared @Published follow cache so it always reflects
+    // the real state. A local @State copy could go stale (e.g. after the list reloads)
+    // and leave the button showing "Follow" even after a successful follow.
+    private var isFollowing: Bool {
+        followManager.followStatusCache[notification.actorId] ?? false
     }
 
     var body: some View {
@@ -205,7 +211,8 @@ struct NotificationRowView: View {
             if isFollowNotification && !hasChecked {
                 hasChecked = true
                 Task {
-                    isFollowing = await followManager.isFollowing(userId: notification.actorId)
+                    // Populate the shared cache; the button reads it reactively.
+                    _ = await followManager.isFollowing(userId: notification.actorId)
                 }
             }
         }
@@ -225,8 +232,9 @@ struct NotificationRowView: View {
     private func toggleFollow() {
         isLoading = true
         Task {
+            // toggleFollow updates followManager.followStatusCache (@Published), which
+            // the `isFollowing` computed property reads — the button re-renders itself.
             _ = await followManager.toggleFollow(userId: notification.actorId)
-            isFollowing = await followManager.isFollowing(userId: notification.actorId)
             isLoading = false
         }
     }
