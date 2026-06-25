@@ -27,7 +27,18 @@ struct SecureConfig {
         case supabaseURL = "supabase_url"
         case supabaseAnonKey = "supabase_anon_key"
     }
-    
+
+    // MARK: - Compiled-in fallback (public values; safe to ship)
+    // The Supabase URL and the *publishable* anon key are designed to be embedded in
+    // client apps — access is gated by Row Level Security, not by keeping these secret.
+    // They are also already committed in project.pbxproj. This compiled-in fallback is the
+    // final tier so a fresh Release install can always reach Supabase even when the Keychain
+    // is empty: Xcode does NOT emit custom INFOPLIST_KEY_* values into the generated
+    // Info.plist, and Secrets.plist ships only in DEBUG. Without this, the very first launch
+    // of a release build falls back to a placeholder client and Sign in with Apple fails.
+    private static let fallbackSupabaseURL = "https://kkznkqshpdzlhtuawasm.supabase.co"
+    private static let fallbackSupabaseAnonKey = "sb_publishable_RGmy89gKuDIgsiEXLRz1BA_VR63SkbE"
+
     // MARK: - Secure Configuration Access
     private static func ensureInitialization() {
         guard !isInitialized else { return }
@@ -125,9 +136,12 @@ struct SecureConfig {
                 return url
             }
 
-            // Emergency fallback - should not happen in production
-            SecureLogger.shared.error("No Supabase URL found in any secure location")
-            return ""
+            // Compiled-in fallback (public value). Return the constant directly — do NOT
+            // cache it to the Keychain. Keychain entries survive app updates/uninstalls, so a
+            // cached copy would shadow a future change to fallbackSupabaseURL (e.g. a Supabase
+            // project migration) and leave users stuck on a dead URL. Not caching also keeps
+            // this hot path free of Keychain IPC. Matches supabaseURLSync()/supabaseAnonKey.
+            return Self.fallbackSupabaseURL
         }
     }
     
@@ -158,8 +172,8 @@ struct SecureConfig {
             return url
         }
 
-        SecureLogger.shared.error("No Supabase URL found in any configuration source")
-        return ""
+        // Compiled-in fallback (public value) — guarantees a valid client on fresh installs.
+        return Self.fallbackSupabaseURL
     }
 
     var supabaseAnonKey: String {
@@ -179,9 +193,8 @@ struct SecureConfig {
             return key
         }
 
-        // No fallback - configuration must be provided
-        SecureLogger.shared.error("No Supabase Anon Key found in any configuration source")
-        return ""
+        // Compiled-in fallback (publishable key; safe to ship) — guarantees a valid client.
+        return Self.fallbackSupabaseAnonKey
     }
     
     // MARK: - Configuration Methods
