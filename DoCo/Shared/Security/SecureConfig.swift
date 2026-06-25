@@ -136,12 +136,11 @@ struct SecureConfig {
                 return url
             }
 
-            // Compiled-in fallback (public value). Cache it so subsequent reads are fast.
-            try? secureKeychain.store(
-                Self.fallbackSupabaseURL,
-                for: KeychainKey.supabaseURL.rawValue,
-                accessControl: .afterFirstUnlockThisDeviceOnly
-            )
+            // Compiled-in fallback (public value). Return the constant directly — do NOT
+            // cache it to the Keychain. Keychain entries survive app updates/uninstalls, so a
+            // cached copy would shadow a future change to fallbackSupabaseURL (e.g. a Supabase
+            // project migration) and leave users stuck on a dead URL. Not caching also keeps
+            // this hot path free of Keychain IPC. Matches supabaseURLSync()/supabaseAnonKey.
             return Self.fallbackSupabaseURL
         }
     }
