@@ -113,11 +113,20 @@ struct SupabaseBlockStore: BlockStore {
     }
 
     func fetchProfiles(ids: [String]) async throws -> [BlockedProfileRow] {
-        let result = try await supabase.from("profiles")
-            .select("id, display_name, avatar_url")
-            .in("id", values: ids)
-            .execute()
-        // 旧実装と同じく、プロフィールのデコード失敗は許容して [] にフォールバック
-        return (try? JSONDecoder().decode([BlockedProfileRow].self, from: result.data)) ?? []
+        // Blocked users' profiles are hidden by the mutual-block RLS, so a direct `profiles`
+        // query returns nothing. Fetch them through the SECURITY DEFINER RPC that returns
+        // only the current user's own blocked users (bypassing that RLS).
+        let result = try await supabase.rpc("get_blocked_profiles").execute()
+        struct RPCRow: Decodable {
+            let blocked_id: String
+            let display_name: String?
+            let avatar_url: String?
+        }
+        let rows = (try? JSONDecoder().decode([RPCRow].self, from: result.data)) ?? []
+        let wanted = Set(ids.map { $0.lowercased() })
+        // デコード失敗は許容して [] にフォールバック（旧実装と同じ挙動）
+        return rows
+            .filter { wanted.contains($0.blocked_id.lowercased()) }
+            .map { BlockedProfileRow(id: $0.blocked_id, display_name: $0.display_name, avatar_url: $0.avatar_url) }
     }
 }
