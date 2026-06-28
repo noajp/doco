@@ -379,8 +379,12 @@ struct TabBarProfileView: View {
 
             // Check follow status if viewing someone else's profile
             if !isOwnProfile {
-                isFollowing = await followManager.isFollowing(userId: targetUserId)
-                isPendingFollow = await SupabaseService.shared.isPendingFollow(userId: targetUserId)
+                // One authoritative fetch drives both flags so they can't disagree, and a
+                // forced refresh (not cache-first) self-heals stale state left by a
+                // block/unblock or a change made on another screen.
+                let state = await followManager.refreshFollowState(userId: targetUserId)
+                isFollowing = (state == .following)
+                isPendingFollow = (state == .pending)
             }
         } else {
             // Otherwise load current user's data
@@ -421,8 +425,9 @@ struct TabBarProfileView: View {
         let success = await followManager.toggleFollow(userId: targetUserId)
 
         if success {
-            isFollowing = await followManager.isFollowing(userId: targetUserId)
-            isPendingFollow = await SupabaseService.shared.isPendingFollow(userId: targetUserId)
+            let state = await followManager.refreshFollowState(userId: targetUserId)
+            isFollowing = (state == .following)
+            isPendingFollow = (state == .pending)
             // Refresh follower/following counts from DB
             await viewModel.refreshCounts(userId: targetUserId)
         }

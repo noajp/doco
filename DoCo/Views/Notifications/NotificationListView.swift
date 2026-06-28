@@ -118,7 +118,7 @@ struct NotificationRowView: View {
     // the real state. A local @State copy could go stale (e.g. after the list reloads)
     // and leave the button showing "Follow" even after a successful follow.
     private var followState: FollowState {
-        followManager.followStatusCache[notification.actorId] ?? .none
+        followManager.followStatusCache[notification.actorId.lowercased()] ?? .none
     }
 
     /// Button appearance per follow state (explicit switch over the nested ternaries).
@@ -240,8 +240,11 @@ struct NotificationRowView: View {
             if isFollowNotification && !hasChecked {
                 hasChecked = true
                 Task {
-                    // Populate the shared cache; the button reads it reactively.
-                    _ = await followManager.followState(userId: notification.actorId)
+                    // Force a fresh DB fetch (not cache-first) so the button reflects the
+                    // real relationship even when the cache is stale — e.g. the actor was
+                    // blocked then unblocked, which removed any prior follow. Cache-first
+                    // would keep showing "Following" here.
+                    _ = await followManager.refreshFollowState(userId: notification.actorId)
                 }
             }
         }

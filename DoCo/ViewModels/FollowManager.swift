@@ -27,7 +27,10 @@ class FollowManager: ObservableObject {
     static let shared = FollowManager()
 
     // MARK: - Published Properties
-    @Published var followStatusCache: [String: FollowState] = [:] // userId -> FollowState
+    // Keyed by lowercased(userId) so the same user resolves to one entry regardless of
+    // the casing of the id its various call sites pass (e.g. an uppercase notification
+    // actorId vs a lowercase profile id). All reads/writes go through .lowercased().
+    @Published var followStatusCache: [String: FollowState] = [:] // lowercased(userId) -> FollowState
 
     // MARK: - Dependencies
     private let supabaseService: SupabaseService
@@ -74,7 +77,7 @@ class FollowManager: ObservableObject {
         if success {
             // Public target -> .following, private target -> .pending. Re-derive so the
             // cache (and any button reading it) shows the correct state.
-            followStatusCache[userId] = await fetchFollowState(userId: userId)
+            followStatusCache[userId.lowercased()] = await fetchFollowState(userId: userId)
             logger.info("Successfully followed user: \(userId)")
         } else {
             logger.error("Failed to follow user: \(userId)")
@@ -89,7 +92,7 @@ class FollowManager: ObservableObject {
         let success = await supabaseService.unfollowUser(userId: userId)
 
         if success {
-            followStatusCache[userId] = FollowState.none
+            followStatusCache[userId.lowercased()] = FollowState.none
             logger.info("Successfully unfollowed user: \(userId)")
         } else {
             logger.error("Failed to unfollow user: \(userId)")
@@ -112,11 +115,24 @@ class FollowManager: ObservableObject {
     /// Resolve the full follow state (cache-first) so callers can distinguish
     /// not-following / pending-request / following.
     func followState(userId: String) async -> FollowState {
-        if let cached = followStatusCache[userId] {
+        let key = userId.lowercased()
+        if let cached = followStatusCache[key] {
             return cached
         }
         let state = await fetchFollowState(userId: userId)
-        followStatusCache[userId] = state
+        followStatusCache[key] = state
+        return state
+    }
+
+    /// Force a fresh fetch from Supabase, ignoring any cached value, and update the
+    /// cache under the same key the caller reads. Use where the cached state may be
+    /// stale because the relationship changed elsewhere — e.g. a follow-back button in a
+    /// notification row after the actor was blocked then unblocked (which removed the
+    /// follow). Cache-first `followState` would otherwise keep returning the stale value.
+    @discardableResult
+    func refreshFollowState(userId: String) async -> FollowState {
+        let state = await fetchFollowState(userId: userId)
+        followStatusCache[userId.lowercased()] = state
         return state
     }
 

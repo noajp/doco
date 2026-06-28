@@ -515,32 +515,8 @@ final class MyPageViewModel: ObservableObject {
         followingCount = await SupabaseService.shared.getFollowingCount(userId: userId)
     }
 
-    /// Check if current user is following a specific user
-    func isFollowing(userId: String) async -> Bool {
-        return await SupabaseService.shared.isFollowing(userId: userId)
-    }
-
-    /// Follow a user
-    func followUser(userId: String) async -> Bool {
-        let success = await SupabaseService.shared.followUser(userId: userId)
-        if success {
-            // Reload follower/following counts
-            followersCount = await SupabaseService.shared.getFollowerCount(userId: userId)
-            followingCount = await SupabaseService.shared.getFollowingCount(userId: userId)
-        }
-        return success
-    }
-
-    /// Unfollow a user
-    func unfollowUser(userId: String) async -> Bool {
-        let success = await SupabaseService.shared.unfollowUser(userId: userId)
-        if success {
-            // Reload follower/following counts
-            followersCount = await SupabaseService.shared.getFollowerCount(userId: userId)
-            followingCount = await SupabaseService.shared.getFollowingCount(userId: userId)
-        }
-        return success
-    }
+    // Follow/unfollow actions are centralized in FollowManager (the single source of truth
+    // for the follow-status cache); this view model only owns the count displays.
 
     /// Get follower count for a user
     func getFollowerCount(userId: String) async -> Int {

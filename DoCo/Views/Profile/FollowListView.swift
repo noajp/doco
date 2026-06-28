@@ -102,7 +102,7 @@ struct FollowUserRow: View {
     let user: UserProfile
     let initialFollowState: Bool // Track if this user should initially be shown as following
 
-    @State private var isFollowing = false
+    @State private var followState: FollowState = .none
     @State private var isLoading = false
     @State private var hasCheckedFollowStatus = false
     @EnvironmentObject var authManager: AuthManager
@@ -112,10 +112,21 @@ struct FollowUserRow: View {
         user.id.lowercased() == authManager.currentUser?.id.lowercased()
     }
 
+    private var followButtonText: String {
+        switch followState {
+        case .following: return "Following"
+        case .pending:   return "Requested"
+        case .none:      return "Follow"
+        }
+    }
+
+    /// Following and pending both use the filled "active" style.
+    private var isActiveFollow: Bool { followState != .none }
+
     init(user: UserProfile, initialFollowState: Bool = false) {
         self.user = user
         self.initialFollowState = initialFollowState
-        _isFollowing = State(initialValue: initialFollowState)
+        _followState = State(initialValue: initialFollowState ? .following : .none)
     }
 
     var body: some View {
@@ -172,18 +183,18 @@ struct FollowUserRow: View {
                                 .progressViewStyle(CircularProgressViewStyle(tint: MinimalDesign.Colors.text))
                                 .scaleEffect(0.8)
                         } else {
-                            Text(isFollowing ? "Following" : "Follow")
+                            Text(followButtonText)
                                 .font(.system(size: 14, weight: .semibold))
                         }
                     }
-                    .foregroundColor(isFollowing ? .white : .black)
+                    .foregroundColor(isActiveFollow ? .white : .black)
                     .frame(width: 90, height: 28)
                     .background(
                         RoundedRectangle(cornerRadius: MinimalDesign.Radius.sm)
-                            .fill(isFollowing ? Color.black : Color.white)
+                            .fill(isActiveFollow ? Color.black : Color.white)
                             .overlay(
                                 RoundedRectangle(cornerRadius: MinimalDesign.Radius.sm)
-                                    .stroke(isFollowing ? Color.white.opacity(0.3) : Color.clear, lineWidth: 1)
+                                    .stroke(isActiveFollow ? Color.white.opacity(0.3) : Color.clear, lineWidth: 1)
                             )
                     )
                 }
@@ -203,7 +214,8 @@ struct FollowUserRow: View {
     }
 
     private func checkFollowStatus() async {
-        isFollowing = await followManager.isFollowing(userId: user.id)
+        // Force a fresh fetch (not cache-first) so the row is authoritative on appear.
+        followState = await followManager.refreshFollowState(userId: user.id)
     }
 
     private func toggleFollow() {
