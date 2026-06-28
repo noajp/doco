@@ -176,7 +176,7 @@ struct SearchBarGlassModifier: ViewModifier {
         .presentationDetents([.height(88), .medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-        .presentationBackground(.ultraThinMaterial)
+        .presentationBackground(MinimalDesign.Colors.background)
         .presentationCornerRadius(20)
         .colorScheme(.dark)
     }

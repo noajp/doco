@@ -74,7 +74,13 @@ struct MainTabView: View {
             .presentationDragIndicator(.visible)
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             .presentationCornerRadius(20)
+            // Opaque dark sheet so the white search UI stays readable over the map.
+            // Without this the sheet used the system default background (light in light
+            // mode / opaque at .large), making the white text vanish. colorScheme(.dark)
+            // is required so the text field's default-colored input also renders light.
+            .presentationBackground(MinimalDesign.Colors.background)
             .scrollContentBackground(.hidden)
+            .colorScheme(.dark)
         }
         .onChange(of: showingSearch) { _, isShowing in
             if !isShowing && selectedTab == .search {
