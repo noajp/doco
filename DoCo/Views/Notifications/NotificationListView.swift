@@ -240,8 +240,11 @@ struct NotificationRowView: View {
             if isFollowNotification && !hasChecked {
                 hasChecked = true
                 Task {
-                    // Populate the shared cache; the button reads it reactively.
-                    _ = await followManager.followState(userId: notification.actorId)
+                    // Force a fresh DB fetch (not cache-first) so the button reflects the
+                    // real relationship even when the cache is stale — e.g. the actor was
+                    // blocked then unblocked, which removed any prior follow. Cache-first
+                    // would keep showing "Following" here.
+                    _ = await followManager.refreshFollowState(userId: notification.actorId)
                 }
             }
         }

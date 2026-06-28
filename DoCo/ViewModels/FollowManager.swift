@@ -120,6 +120,18 @@ class FollowManager: ObservableObject {
         return state
     }
 
+    /// Force a fresh fetch from Supabase, ignoring any cached value, and update the
+    /// cache under the same key the caller reads. Use where the cached state may be
+    /// stale because the relationship changed elsewhere — e.g. a follow-back button in a
+    /// notification row after the actor was blocked then unblocked (which removed the
+    /// follow). Cache-first `followState` would otherwise keep returning the stale value.
+    @discardableResult
+    func refreshFollowState(userId: String) async -> FollowState {
+        let state = await fetchFollowState(userId: userId)
+        followStatusCache[userId] = state
+        return state
+    }
+
     /// Fetch the authoritative follow state from Supabase (bypasses the cache).
     /// Single query: resolves accepted / pending / none from one `followStatus` call
     /// instead of sequential isFollowing + isPendingFollow round-trips. followUser()
