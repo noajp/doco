@@ -26,6 +26,12 @@
 --   blocked user -> 1; blocked viewer INSERT follow -> RLS rejected; pre-existing
 --   block-violating follow rows -> deleted.
 
+-- Dependency: the `private` schema and private.is_blocked_between(uuid, uuid) — used in the
+-- follows policy below — are created in the preceding migration
+-- 005_private_posts_require_accepted_follow.sql. Migrations run in order, so they already
+-- exist here; the idempotent guard below just keeps this file safe to run standalone.
+CREATE SCHEMA IF NOT EXISTS private;
+
 -- One-directional "does `blocker` block `blocked`?", bypassing user_blocks RLS.
 CREATE OR REPLACE FUNCTION private.has_blocked(blocker uuid, blocked uuid)
 RETURNS boolean

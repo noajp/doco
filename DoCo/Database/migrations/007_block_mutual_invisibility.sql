@@ -20,6 +20,10 @@
 -- Verified (live, authenticated role simulated): blocker sees blocked profile -> 0 (was 1);
 --   get_blocked_profiles() returns the blocked user -> 1; own profile -> 1.
 
+-- Dependency: `private` schema + private.is_blocked_between(uuid, uuid) come from migration
+-- 005 (and 006). Idempotent guard so this file is safe to run standalone.
+CREATE SCHEMA IF NOT EXISTS private;
+
 -- profiles SELECT: hidden if EITHER party blocked the other (bidirectional).
 DROP POLICY IF EXISTS "Profiles viewable unless owner blocked viewer" ON public.profiles;
 CREATE POLICY "Profiles viewable unless blocked either way" ON public.profiles
