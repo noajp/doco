@@ -81,30 +81,9 @@ final class SearchViewModel: ObservableObject {
         }
     }
 
-    //###########################################################################
-    // MARK: - Follow Management
-    // Function: Follow/unfollow user
-    // Overview: Toggle follow status for a user
-    // Processing: Call service → Return success status
-    //###########################################################################
-
-    func toggleFollow(userId: String, isCurrentlyFollowing: Bool) async -> Bool {
-        logger.info("Toggling follow for user: \(userId), current status: \(isCurrentlyFollowing)")
-
-        if isCurrentlyFollowing {
-            let success = await SupabaseService.shared.unfollowUser(userId: userId)
-            logger.info("Unfollow \(success ? "succeeded" : "failed")")
-            return !success  // Return new follow state
-        } else {
-            let success = await SupabaseService.shared.followUser(userId: userId)
-            logger.info("Follow \(success ? "succeeded" : "failed")")
-            return success
-        }
-    }
-
-    func checkFollowStatus(userId: String) async -> Bool {
-        return await SupabaseService.shared.isFollowing(userId: userId)
-    }
+    // Follow/unfollow is centralized in FollowManager (the single source of truth for the
+    // follow-status cache). Search result rows don't show a follow button, so this view
+    // model intentionally has no follow API — adding one here would bypass that cache.
 
     //###########################################################################
     // MARK: - Cleanup

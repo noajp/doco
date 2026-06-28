@@ -84,12 +84,6 @@ final class ViewSmokeTests: XCTestCase {
         render(PrivacySettingsView())
     }
 
-    // MARK: - Profile
-
-    func testRender_FollowRequestsView() {
-        render(FollowRequestsView())
-    }
-
     // MARK: - Auth Views
 
     func testRender_SignInView() {

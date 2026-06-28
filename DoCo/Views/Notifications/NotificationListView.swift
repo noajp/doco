@@ -118,7 +118,7 @@ struct NotificationRowView: View {
     // the real state. A local @State copy could go stale (e.g. after the list reloads)
     // and leave the button showing "Follow" even after a successful follow.
     private var followState: FollowState {
-        followManager.followStatusCache[notification.actorId] ?? .none
+        followManager.followStatusCache[notification.actorId.lowercased()] ?? .none
     }
 
     /// Button appearance per follow state (explicit switch over the nested ternaries).
