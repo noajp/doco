@@ -43,7 +43,12 @@ AS $function$
   WHERE ub.blocker_id = (SELECT auth.uid())
 $function$;
 
-REVOKE ALL ON FUNCTION public.get_blocked_profiles() FROM PUBLIC;
+-- anon retains a default EXECUTE on public functions in Supabase, so revoke it explicitly
+-- (anon has no auth.uid() and would get zero rows anyway). authenticated keeps EXECUTE.
+-- NOTE: the linter's "authenticated can execute a SECURITY DEFINER function" WARN is
+-- intentional and safe here — the body filters `WHERE blocker_id = auth.uid()`, so a caller
+-- can only ever read their OWN blocked users' profiles.
+REVOKE ALL ON FUNCTION public.get_blocked_profiles() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_blocked_profiles() TO authenticated;
 
 -- has_blocked() was only used by 006's asymmetric policy, now replaced. Remove it.
