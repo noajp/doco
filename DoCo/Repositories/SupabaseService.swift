@@ -471,19 +471,9 @@ class SupabaseService: ObservableObject {
                 .eq("status", value: "pending")
                 .execute()
 
-            // 承認通知を送信
-            let notificationData: [String: String] = [
-                "id": UUID().uuidString.lowercased(),
-                "recipient_id": fromUserId.lowercased(),
-                "actor_id": currentUserId,
-                "type": "follow_accepted",
-                "created_at": ISO8601DateFormatter().string(from: Date())
-            ]
-            _ = try? await supabaseClient
-                .from("notifications")
-                .insert(notificationData)
-                .execute()
-
+            // The follow_accepted notification is created server-side by the
+            // trg_on_follow_accepted trigger (pending -> accepted). Clients can no longer
+            // INSERT notifications at all, so there is nothing to send here.
             secureLogger.info("Accepted follow request from \(maskedId(fromUserId))")
             return true
         } catch {
