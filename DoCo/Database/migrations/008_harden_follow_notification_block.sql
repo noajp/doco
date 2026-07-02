@@ -41,7 +41,8 @@ RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $function$
 BEGIN
   IF NEW.follower_id IS DISTINCT FROM OLD.follower_id
   OR NEW.following_id IS DISTINCT FROM OLD.following_id
-  OR NEW.id IS DISTINCT FROM OLD.id THEN
+  OR NEW.id IS DISTINCT FROM OLD.id
+  OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'Only status may be updated on a follow row';
   END IF;
   RETURN NEW;
@@ -106,6 +107,12 @@ BEGIN
   RETURN OLD;
 END;
 $function$;
+-- Bind the DELETE trigger explicitly (self-contained; collapses the pre-existing
+-- on_follow_deleted into one canonical trigger on the updated function).
+DROP TRIGGER IF EXISTS on_follow_deleted ON public.follows;
+DROP TRIGGER IF EXISTS trg_remove_follow_notification ON public.follows;
+CREATE TRIGGER trg_remove_follow_notification
+  AFTER DELETE ON public.follows FOR EACH ROW EXECUTE FUNCTION public.remove_follow_notification();
 
 -- =========================================================================================
 -- (6) notification UPDATE may only flip is_read.
@@ -117,7 +124,8 @@ BEGIN
   OR NEW.recipient_id IS DISTINCT FROM OLD.recipient_id
   OR NEW.actor_id IS DISTINCT FROM OLD.actor_id
   OR NEW.type IS DISTINCT FROM OLD.type
-  OR NEW.post_id IS DISTINCT FROM OLD.post_id THEN
+  OR NEW.post_id IS DISTINCT FROM OLD.post_id
+  OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'Only is_read may be updated on a notification row';
   END IF;
   RETURN NEW;
@@ -134,6 +142,7 @@ REVOKE EXECUTE ON FUNCTION public.enforce_follow_insert_status()     FROM PUBLIC
 REVOKE EXECUTE ON FUNCTION public.enforce_follow_update_rules()      FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.create_follow_accept_notification() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.on_block_created()                 FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.remove_follow_notification()       FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.enforce_notification_update_rules() FROM PUBLIC, anon, authenticated;
 
 -- Data cleanup: purge any follow rows that already violate a block.
