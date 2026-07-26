@@ -116,12 +116,16 @@ struct SignInView: View {
         case .success(let authorization):
             guard let appleIDCredential = authorization.credential as? ASAuthorizationAppleIDCredential else {
                 SecureLogger.shared.error("Failed to get Apple ID credential")
+                errorMessage = "Sign in failed. Please try again."
+                showError = true
                 return
             }
 
             guard let identityToken = appleIDCredential.identityToken,
                   let identityTokenString = String(data: identityToken, encoding: .utf8) else {
                 SecureLogger.shared.error("Failed to get identity token")
+                errorMessage = "Sign in failed. Please try again."
+                showError = true
                 return
             }
 
@@ -159,10 +163,12 @@ struct SignInView: View {
                 let profileExists = try await checkProfileExists(userId: session.user.id.uuidString)
 
                 if profileExists {
-                    // 既存ユーザー → AuthManagerを更新してログイン完了
-                    SecureLogger.shared.info("Existing user detected, validating session...")
-                    let isValid = try await authManager.validateSession()
-                    SecureLogger.shared.info("Session validation result: \(isValid)")
+                    // 既存ユーザー → 確認済みのセッションでそのままログイン完了。
+                    // validateSession() の再チェックはしない（冗長な2回目の確認が
+                    // 一時的に失敗すると無言でサインアウトされ、審査指摘の
+                    // 「ログイン画面に戻るループ」になるため）。
+                    SecureLogger.shared.info("Existing user detected, completing sign in")
+                    await authManager.completeSignIn(session: session)
                     // onChangeでdismiss()が呼ばれるのを待つ
                 } else {
                     // Apple認証は成功したがプロフィール未作成（＝新規ユーザー）。

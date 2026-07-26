@@ -19,12 +19,18 @@ struct SignUpFlowView: View {
     @State private var errorMessage = ""
 
     private let customBlack = MinimalDesign.Colors.background
-    private let totalSteps = 2
+    /// True when the user arrived here by signing in with an Apple ID that has
+    /// no account yet. Adds an explanatory "no account found" step so they are
+    /// not dropped into profile setup without context.
+    private let fromSignIn: Bool
+    private var totalSteps: Int { fromSignIn ? 3 : 2 }
 
     /// - Parameter initialSession: when provided, the user has already
     ///   authenticated with Apple but has no profile yet, so the flow starts
-    ///   directly at the profile-setup step.
+    ///   at the no-account notice step (step 2 of 3; step 1 = the completed
+    ///   Apple authentication).
     init(initialSession: Session? = nil) {
+        fromSignIn = initialSession != nil
         _currentStep = State(initialValue: initialSession != nil ? 2 : 1)
         _session = State(initialValue: initialSession)
     }
@@ -54,7 +60,9 @@ struct SignUpFlowView: View {
                 }
                 .padding(.top, 60)
 
-                // Content based on current step
+                // Content based on current step.
+                // Normal sign-up:      1 = Apple auth, 2 = profile setup
+                // From sign-in (no account): 1 = Apple auth (done), 2 = notice, 3 = profile setup
                 if currentStep == 1 {
                     SignUpStep1View(
                         onSuccess: { newSession in
@@ -68,7 +76,15 @@ struct SignUpFlowView: View {
                             showError = true
                         }
                     )
-                } else if currentStep == 2, let session = session {
+                } else if fromSignIn && currentStep == 2 {
+                    NoAccountNoticeView(
+                        onContinue: {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                currentStep = 3
+                            }
+                        }
+                    )
+                } else if let session = session {
                     SignUpStep2View(
                         session: session,
                         onComplete: {
@@ -102,6 +118,52 @@ struct StepIndicator: View {
                     .fill(step <= currentStep ? Color.white : Color.white.opacity(0.3))
                     .frame(height: 4)
             }
+        }
+    }
+}
+
+// MARK: - No Account Notice (sign-in flow-in only)
+
+/// Shown when a user tried to *sign in* with an Apple ID that has no account.
+/// Explains why they landed in the sign-up flow instead of silently dropping
+/// them into profile setup.
+struct NoAccountNoticeView: View {
+    let onContinue: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 40)
+
+            VStack(spacing: 16) {
+                Image(systemName: "person.crop.circle.badge.questionmark")
+                    .font(.system(size: 64, weight: .regular))
+                    .foregroundColor(.white.opacity(0.85))
+
+                Text("No Account Found")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundColor(.white)
+
+                Text("This Apple ID doesn't have a DoCo account yet.\nLet's create one — it only takes a minute.")
+                    .font(.system(size: 15))
+                    .foregroundColor(.white.opacity(0.7))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+            }
+            .padding(.horizontal, 32)
+
+            Spacer()
+
+            Button(action: onContinue) {
+                Text("Continue to Sign Up")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(.black)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Color.white)
+                    .cornerRadius(26)
+            }
+            .padding(.horizontal, 32)
+            .padding(.bottom, 60)
         }
     }
 }
@@ -557,8 +619,14 @@ struct SignUpStep2View: View {
 
             SecureLogger.shared.info("Profile created successfully for new user")
 
-            // AuthManagerのセッションを更新
-            _ = try? await authManager.validateSession()
+            // プロフィールINSERTが成功した時点で情報は全て手元にあるので、
+            // validateSession() の再チェックはせず直接ログイン状態を確定する。
+            // （再チェックが read-after-write のラグ等で失敗すると signOut され、
+            // 作成成功したのにログイン画面へ戻る審査指摘バグになっていた）
+            await authManager.completeSignIn(
+                session: session,
+                homeCountry: selectedCountry?.countryCode
+            )
 
             // 完了
             onComplete()
