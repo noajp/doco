@@ -327,6 +327,33 @@ class AuthManager: AuthServiceProtocol {
         objc_setAssociatedObject(self, "appleSignInCoordinator", coordinator, .OBJC_ASSOCIATION_RETAIN)
     }
 
+    /// Promote an already-verified session to the signed-in state without any
+    /// additional network round-trip. Callers must have just confirmed (or created)
+    /// the profile row themselves — re-checking it here is exactly what caused the
+    /// App Store 2.1(a) login-loop rejection: a transient failure in the redundant
+    /// validateSession() call signed the user back out silently.
+    /// - Parameter homeCountry: pass when the caller already knows it (e.g. right
+    ///   after profile creation) to avoid even the home-country fetch; otherwise it
+    ///   is fetched best-effort and defaults to nil on failure.
+    func completeSignIn(session: Session, homeCountry: String? = nil) async {
+        let user = session.user
+        let resolvedHomeCountry: String?
+        if let homeCountry {
+            resolvedHomeCountry = homeCountry
+        } else {
+            resolvedHomeCountry = try? await fetchUserHomeCountry(userId: user.id.uuidString)
+        }
+
+        currentUser = AppUser(
+            id: user.id.uuidString,
+            email: user.email,
+            createdAt: user.createdAt.ISO8601Format(),
+            homeCountry: resolvedHomeCountry
+        )
+        isAuthenticated = true
+        SecureLogger.shared.authEvent("sign_in_completed", userID: user.id.uuidString)
+    }
+
     private func handleAppleSignInSuccess(idToken: String, nonce: String, displayName: String?) async throws {
         let response = try await (await supabase).auth.signInWithIdToken(
             credentials: .init(
