@@ -163,6 +163,16 @@ struct MapContentView: View {
 
             mapManager.region = newRegion
 
+            // ユーザー操作による移動を cameraPosition(Binding) にも書き戻す。
+            // これを怠ると Binding には focusOnLocation が最後に設定した
+            // .region(旧地点) が残り続け、投稿UI表示などでMapが再構築された
+            // 瞬間に旧地点へ巻き戻る（プロフィール→投稿ジャンプ→別の場所で
+            // 投稿しようとすると元の場所に戻されるバグの原因）。
+            // 現在のカメラと同値なので視覚的には no-op。
+            if !mapManager.isProgrammaticMove {
+                mapManager.cameraPosition = .camera(context.camera)
+            }
+
             // プログラムによる移動中でない場合のみ、ユーザーのドラッグと判定
             if !mapManager.isProgrammaticMove && mapManager.isCreatePostViewVisible {
                 // まだtrueになっていない場合のみ設定（onChange反応させるため）
@@ -172,6 +182,16 @@ struct MapContentView: View {
             }
         }
         .onMapCameraChange { context in
+            // 移動終了時の最終位置を同期（continuousは0.1sスロットリングのため
+            // 最後の微小移動を取りこぼす可能性がある）
+            if !mapManager.isProgrammaticMove {
+                mapManager.region = MKCoordinateRegion(
+                    center: context.camera.centerCoordinate,
+                    span: context.region.span
+                )
+                mapManager.cameraPosition = .camera(context.camera)
+            }
+
             // Cancel previous fetch task
             fetchDebounceTask?.cancel()
             dragDebounceTask?.cancel()
