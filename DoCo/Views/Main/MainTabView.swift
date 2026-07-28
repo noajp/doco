@@ -90,6 +90,11 @@ struct MainTabView: View {
                 selectedTab = .post
             }
         }
+        .onChange(of: showingCreatePost) { _, _ in
+            // 投稿UIの開閉でMapが再評価されるタイミングに合わせ、表示中の
+            // 位置をBindingへ固定（開いている間のパンも閉じたとき保持される）
+            mapManager.cameraPosition = .region(mapManager.region)
+        }
         .fullScreenCover(isPresented: $showingAuth) {
             SignInView()
         }
@@ -393,6 +398,13 @@ struct MainTabView: View {
                 if showingCreatePost {
                     showingCreatePost = false
                 } else {
+                    // 現在の表示位置をカメラBindingに固定してから投稿UIを開く。
+                    // Bindingには focusOnLocation が最後に設定した古い地点が残って
+                    // いることがあり（ユーザーのパンはBindingに自動反映されない）、
+                    // 投稿UI表示でMapが再評価された瞬間に古い地点へ巻き戻るため。
+                    // region は onMapCameraChange(continuous) が常に維持している
+                    // 正常値なので、無効なカメラを書き込む危険もない。
+                    mapManager.cameraPosition = .region(mapManager.region)
                     tappedLocation = mapManager.region.center
                     showingCreatePost = true
                 }

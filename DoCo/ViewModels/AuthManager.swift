@@ -815,9 +815,17 @@ class AuthManager: AuthServiceProtocol {
                 }
             } catch {
                 await MainActor.run {
-                    self.logger.error("Failed to enable development auth: \(error.localizedDescription)")
-                    self.currentUser = nil
-                    self.isAuthenticated = false
+                    // RLS強化でanonがprofilesを読めない環境向けフォールバック:
+                    // DBに触れないダミーユーザーでUIだけ認証済みにする（DEBUG限定）。
+                    // マップ表示・ナビゲーション等のUI検証用。データ系は失敗してよい。
+                    self.logger.error("Dev auth profiles query failed (\(error.localizedDescription)) - falling back to fake local user for UI verification")
+                    self.currentUser = AppUser(
+                        id: UUID().uuidString.lowercased(),
+                        email: "dev@localhost.test",
+                        createdAt: Date().ISO8601Format(),
+                        homeCountry: "JP"
+                    )
+                    self.isAuthenticated = true
                 }
             }
         }
