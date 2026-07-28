@@ -153,20 +153,9 @@ class CreatePostViewModel: ObservableObject {
     //###########################################################################
 
     func cropToSquare(image: UIImage) -> UIImage? {
-        let originalWidth = image.size.width
-        let originalHeight = image.size.height
-        let sideLength = min(originalWidth, originalHeight)
-
-        let xOffset = (originalWidth - sideLength) / 2
-        let yOffset = (originalHeight - sideLength) / 2
-
-        let cropRect = CGRect(x: xOffset, y: yOffset, width: sideLength, height: sideLength)
-
-        guard let cgImage = image.cgImage?.cropping(to: cropRect) else {
-            return nil
-        }
-
-        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+        // 共有実装（UIImage+Extensions）に委譲。EXIF回転を正規化してから
+        // 切り抜くので、カメラ撮影写真でも位置ズレ・横向き化しない。
+        return image.croppedToSquare()
     }
 
     //###########################################################################

@@ -39,8 +39,8 @@ struct CameraView: UIViewControllerRepresentable {
             }
 
             if let image = selectedImage {
-                // 画像を正しい向きで保存（fixOrientationメソッドがない場合は直接使用）
-                let imageData = image.jpegData(compressionQuality: 0.8)
+                // EXIF回転を実ピクセルへ正規化してから保存（横向き化防止）
+                let imageData = image.fixOrientation().jpegData(compressionQuality: 0.8)
                 logger.debug("CameraView - Image selected, size: \(imageData?.count ?? 0) bytes")
 
                 // メインスレッドで状態更新

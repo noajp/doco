@@ -396,9 +396,11 @@ final class MyPageViewModel: ObservableObject {
             // Get Supabase client
             let client = await SupabaseManager.shared.client
 
-            // Compress to JPEG if needed (<= ~600KB target)
+            // Compress to JPEG if needed (<= ~600KB target).
+            // fixOrientation: EXIF回転を実ピクセルへ焼き込み、表示側の解釈差で
+            // 横向きになるのを防ぐ（TestFlightで報告された回転バグ対策）。
             let jpegData: Data
-            if let ui = UIImage(data: imageData), let d = ui.jpegData(compressionQuality: 0.85) {
+            if let ui = UIImage(data: imageData), let d = ui.fixOrientation().jpegData(compressionQuality: 0.85) {
                 jpegData = d
             } else {
                 jpegData = imageData
@@ -458,8 +460,9 @@ final class MyPageViewModel: ObservableObject {
         do {
             let client = await SupabaseManager.shared.client
 
+            // fixOrientation: アバターと同様、回転を正規化してからアップロード
             let jpegData: Data
-            if let ui = UIImage(data: imageData), let d = ui.jpegData(compressionQuality: 0.85) {
+            if let ui = UIImage(data: imageData), let d = ui.fixOrientation().jpegData(compressionQuality: 0.85) {
                 jpegData = d
             } else {
                 jpegData = imageData

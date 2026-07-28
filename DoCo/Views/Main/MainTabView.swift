@@ -387,13 +387,21 @@ struct MainTabView: View {
         case .location:
             SecureLogger.shared.info("Location button tapped in tab bar")
             if showingCreatePost { showingCreatePost = false }
-            let status = CLLocationManager().authorizationStatus
-            if status == .authorizedWhenInUse || status == .authorizedAlways {
+            switch locationManager.authorizationStatus {
+            case .authorizedWhenInUse, .authorizedAlways:
                 locationManager.startLocationServices()
                 if let currentLocation = locationManager.location?.coordinate {
                     mapManager.focusOnLocation(currentLocation, zoomLevel: 0.0008)
                 }
-            } else {
+            case .notDetermined:
+                // まだ一度もOSの許可ダイアログを出していない状態。ここで「設定で
+                // 有効にして」アラートを出すと、設定アプリにDoCoの位置情報項目が
+                // まだ存在せずユーザーが詰む（TestFlightで実際に発生）。まずOSの
+                // 許可ダイアログを出す。許可されればdelegate経由で自動的に
+                // startLocationServices()が走る。
+                locationManager.requestLocation()
+            default:
+                // .denied / .restricted のみ設定アプリへ誘導
                 showingLocationAlert = true
             }
 

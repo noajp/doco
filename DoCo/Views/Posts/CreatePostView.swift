@@ -875,20 +875,10 @@ struct CreatePostView: View {
     //###########################################################################
 
     private func cropToSquare(image: UIImage) -> UIImage? {
-        let originalWidth = image.size.width
-        let originalHeight = image.size.height
-        let sideLength = min(originalWidth, originalHeight)
-
-        let xOffset = (originalWidth - sideLength) / 2.0
-        let yOffset = (originalHeight - sideLength) / 2.0
-
-        let cropRect = CGRect(x: xOffset, y: yOffset, width: sideLength, height: sideLength)
-
-        guard let cgImage = image.cgImage?.cropping(to: cropRect) else {
-            return nil
-        }
-
-        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+        // EXIF回転を実ピクセルに正規化してから中央スクエアを切り抜く共有実装。
+        // 旧実装は回転前の寸法で計算した矩形を生のcgImageに適用していたため、
+        // カメラ撮影写真で切り抜き位置がズレる＋横向きになるバグがあった。
+        return image.croppedToSquare()
     }
 }
 
