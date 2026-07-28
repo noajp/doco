@@ -28,6 +28,9 @@ struct MainTabView: View {
     @State private var searchDetent: PresentationDetent = .height(120)
     @State private var isResettingTab = false
     @State private var showingLocationAlert = false
+    // プロフィールのNavigationStackがルート表示中か（設定等をプッシュ中はfalse）。
+    // オーバーレイの戻るボタンをルートでのみ表示するために使う。
+    @State private var profileAtRoot = true
 
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
@@ -325,19 +328,32 @@ struct MainTabView: View {
                     }
                 )
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .navigationBarLeading) {
-                            Button(action: {
-                                withAnimation(.easeInOut(duration: 0.3)) {
-                                    showingProfile = false
-                                }
-                            }) {
-                                Image(systemName: "chevron.left")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(MinimalDesign.Colors.primary)
-                            }
+                    // ルート表示の判定: 設定等をプッシュするとルートのonDisappearが
+                    // 発火し、ポップで戻るとonAppearが発火する
+                    .onAppear { profileAtRoot = true }
+                    .onDisappear { profileAtRoot = false }
+            }
+            // 戻るボタンはツールバーではなく通常のオーバーレイとして重ねる。
+            // ツールバー(leading)にすると、設定画面へのプッシュ→ポップ後に
+            // iOS 26の透明ナビバーでタップが効かず「何回か押さないと戻れない」
+            // 不具合が起きる（TestFlightフィードバック）。通常ビューなら
+            // ナビゲーション遷移状態の影響を受けない。
+            .overlay(alignment: .topLeading) {
+                if profileAtRoot {
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            showingProfile = false
                         }
+                    }) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 40, height: 40)
+                            .background(.ultraThinMaterial, in: Circle())
                     }
+                    .padding(.leading, 16)
+                    .padding(.top, 8)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.move(edge: .trailing))
@@ -387,13 +403,21 @@ struct MainTabView: View {
         case .location:
             SecureLogger.shared.info("Location button tapped in tab bar")
             if showingCreatePost { showingCreatePost = false }
-            let status = CLLocationManager().authorizationStatus
-            if status == .authorizedWhenInUse || status == .authorizedAlways {
+            switch locationManager.authorizationStatus {
+            case .authorizedWhenInUse, .authorizedAlways:
                 locationManager.startLocationServices()
                 if let currentLocation = locationManager.location?.coordinate {
                     mapManager.focusOnLocation(currentLocation, zoomLevel: 0.0008)
                 }
-            } else {
+            case .notDetermined:
+                // まだ一度もOSの許可ダイアログを出していない状態。ここで「設定で
+                // 有効にして」アラートを出すと、設定アプリにDoCoの位置情報項目が
+                // まだ存在せずユーザーが詰む（TestFlightで実際に発生）。まずOSの
+                // 許可ダイアログを出す。許可されればdelegate経由で自動的に
+                // startLocationServices()が走る。
+                locationManager.requestLocation()
+            default:
+                // .denied / .restricted のみ設定アプリへ誘導
                 showingLocationAlert = true
             }
 

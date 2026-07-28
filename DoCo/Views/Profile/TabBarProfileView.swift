@@ -318,7 +318,12 @@ struct TabBarProfileView: View {
                 ReportView(targetType: "user", targetId: targetId)
             }
         }
-        .sheet(isPresented: $showingEditProfile) {
+        .sheet(isPresented: $showingEditProfile, onDismiss: {
+            // EditProfileViewは自前のMyPageViewModelを持つため、そこで更新した
+            // アバター/ヘッダーはこの画面のviewModelに反映されない。閉じたら
+            // 再取得して「設定したのに古い画像のまま」を防ぐ。
+            Task { await viewModel.loadUserData() }
+        }) {
             EditProfileView()
         }
         .alert("Delete Post", isPresented: $showingDeletePostAlert) {
@@ -537,7 +542,11 @@ struct ProfileHeaderView: View {
                 let stretchHeight = max(headerHeight, headerHeight + minY)
 
                 ZStack(alignment: .bottom) {
-                    if let heroUrl = userProfile?.headerImageUrl ?? userProfile?.avatarUrl,
+                    // ヘッダーは headerImageUrl のみを使う。以前は avatarUrl への
+                    // フォールバックがあったが、プロフィール再取得前の一瞬や
+                    // ヘッダー未設定時に「アイコンと同じ画像がヘッダーに出る」
+                    // ように見えるバグ報告の原因になった（TestFlightで報告）。
+                    if let heroUrl = userProfile?.headerImageUrl,
                        let url = URL(string: heroUrl) {
                         AsyncImage(url: url) { phase in
                             switch phase {

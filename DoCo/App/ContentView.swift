@@ -28,6 +28,14 @@ struct ContentView: View {
         }
         .onAppear {
             ConsoleLogger.shared.forceLog("ContentView appeared - isAuthenticated: \(authManager.isAuthenticated)")
+            #if DEBUG
+            // Dev auth (DOCO_DEV_AUTH=1) はここで起動する。以前は MainTabView.onAppear
+            // のみで呼んでいたが、MainTabView は認証済みでないと表示されないため
+            // 未ログイン状態からは永遠に発動しなかった（鶏と卵）。
+            if !authManager.isAuthenticated {
+                authManager.enableDevelopmentAuth()
+            }
+            #endif
             if authManager.isAuthenticated {
                 Task {
                     await termsService.checkTermsAcceptance()
