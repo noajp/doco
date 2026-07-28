@@ -54,7 +54,7 @@ struct CreatePostView: View {
                             VStack(spacing: 0) {
                                 postCreationView
                             }
-                            .frame(width: 320, height: viewModel.selectedImageData != nil ? 420 : 250)
+                            .frame(width: 360, height: viewModel.selectedImageData != nil ? 470 : 290)
                             .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 10))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10)
@@ -201,8 +201,8 @@ struct CreatePostView: View {
             return 844
         }()
 
-        // カードの高さ（画像あり: 420, なし: 250）+ 三角の高さ（25）
-        let cardHeight: CGFloat = viewModel.selectedImageData != nil ? 420 : 250
+        // カードの高さ（画像あり: 470, なし: 290）+ 三角の高さ（25）
+        let cardHeight: CGFloat = viewModel.selectedImageData != nil ? 470 : 290
         let tailHeight: CGFloat = 25
 
         // カードの位置は画面の中央やや下（y: screenHeight / 1.8）
@@ -233,7 +233,7 @@ struct CreatePostView: View {
     private var headerView: some View {
         Rectangle()
             .fill(Color.clear)
-            .frame(width: 320, height: 32)
+            .frame(width: 360, height: 40)
             .overlay(alignment: .topLeading) {
                 headerCloseButton
                     .padding(.leading, 10)
@@ -255,9 +255,9 @@ struct CreatePostView: View {
             isPresented = false
         }) {
             Image(systemName: "xmark")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(.black.opacity(0.85))
-                .frame(width: 26, height: 26)
+                .frame(width: 34, height: 34)
                 .background(glassCircleBackground)
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
@@ -276,10 +276,10 @@ struct CreatePostView: View {
             createPost()
         }) {
             Text("POST")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 15, weight: .bold))
                 .foregroundColor(.black)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
         }
         .background(simpleWhiteBackground)
         .clipShape(Capsule())
@@ -315,10 +315,10 @@ struct CreatePostView: View {
                 .rotationEffect(.degrees(-90))
                 .animation(.easeInOut(duration: 0.2), value: viewModel.weightedCharacterCount)
         }
-        .frame(width: 26, height: 26)
+        .frame(width: 32, height: 32)
     }
-    
-    
+
+
     // MARK: - Text Input View
     private var textInputView: some View {
         VStack(alignment: .trailing, spacing: 4) {
@@ -329,7 +329,7 @@ struct CreatePostView: View {
                         Image(uiImage: uiImage)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
-                            .frame(width: 270, height: 200) // 4:3のアスペクト比で横長に
+                            .frame(width: 336, height: 250) // 4:3のアスペクト比で横長に
                             .clipShape(RoundedRectangle(cornerRadius: 8))
 
                         // 削除ボタン
@@ -349,7 +349,7 @@ struct CreatePostView: View {
                     ZStack(alignment: .topLeading) {
                         if viewModel.postText.isEmpty {
                             Text("What's happening?")
-                                .font(.system(size: 14))
+                                .font(.system(size: 16))
                                 .foregroundColor(.white.opacity(0.5))
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 8)
@@ -378,19 +378,19 @@ struct CreatePostView: View {
                                 }
                             }
                         ))
-                        .font(.system(size: 14))
+                        .font(.system(size: 16))
                         .foregroundColor(viewModel.weightedCharacterCount > 60 ? .red : .white)
                         .scrollContentBackground(.hidden)
                         .background(Color.clear)
                     }
-                    .frame(height: 50)
+                    .frame(height: 56)
                 }
             } else {
                 // 画像がない時のみテキスト入力を表示
                 ZStack(alignment: .topLeading) {
                     if viewModel.postText.isEmpty {
                         Text("What's happening?")
-                            .font(.system(size: 16))
+                            .font(.system(size: 18))
                             .foregroundColor(.white.opacity(0.5))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 8)
@@ -419,12 +419,12 @@ struct CreatePostView: View {
                             }
                         }
                     ))
-                    .font(.system(size: 16))
+                    .font(.system(size: 18))
                     .foregroundColor(viewModel.weightedCharacterCount > 60 ? .red : .white)
                     .scrollContentBackground(.hidden)
                     .background(Color.clear)
                 }
-                .frame(height: 120) // 固定高さでスクロール可能に
+                .frame(height: 140) // 固定高さでスクロール可能に
             }
         }
         .padding(.horizontal, 12)
@@ -445,12 +445,12 @@ struct CreatePostView: View {
                         .scaleEffect(0.8)
                 } else if let locationName = viewModel.currentLocationName {
                     Text(locationName)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundColor(.white.opacity(0.85))
                         .lineLimit(1)
                 } else {
                     Text("Location not set")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundColor(.white.opacity(0.5))
                 }
 
@@ -494,11 +494,11 @@ struct CreatePostView: View {
             }
         }) {
             Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(.black.opacity(0.85))
                 .rotationEffect(.degrees(viewModel.showPrivacyDropdown ? 90 : 0))
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.showPrivacyDropdown)
-                .frame(width: 26, height: 26)
+                .frame(width: 34, height: 34)
                 .background(glassCircleBackground)
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
@@ -509,9 +509,9 @@ struct CreatePostView: View {
     private var locationActionButton: some View {
         Button(action: handleLocationButton) {
             Image(systemName: viewModel.postLocation != nil ? "location.fill" : "location")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(.black.opacity(0.85))
-                .frame(width: 26, height: 26)
+                .frame(width: 34, height: 34)
                 .background(glassCircleBackground)
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
@@ -522,9 +522,9 @@ struct CreatePostView: View {
     private var cameraActionButton: some View {
         Button(action: handleCameraButton) {
             Image(systemName: "camera.fill")
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.black.opacity(0.85))
-                .frame(width: 26, height: 26)
+                .frame(width: 34, height: 34)
                 .background(glassCircleBackground)
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
@@ -536,10 +536,10 @@ struct CreatePostView: View {
         Text(
             viewModel.selectedPrivacyType == .publicPost ? "Public" : "Anonymous"
         )
-        .font(.system(size: 11, weight: .medium))
+        .font(.system(size: 13, weight: .medium))
         .foregroundColor(.white.opacity(0.85))
-        .padding(.vertical, 6)
-        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .padding(.horizontal, 14)
         .background(
             Capsule()
                 .fill(.ultraThinMaterial)
