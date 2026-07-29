@@ -48,6 +48,16 @@ class TermsService: ObservableObject {
         isChecking = true
         defer { isChecking = false }
 
+        #if DEBUG
+        // Dev auth（DOCO_DEV_AUTH=1）はSupabaseセッションを持たないため
+        // DB照会が必ず失敗しEULAから先へ進めない。UI検証用に承諾済み扱いにする。
+        if ProcessInfo.processInfo.environment["DOCO_DEV_AUTH"] == "1" {
+            hasAcceptedCurrentTerms = true
+            logger.info("Dev auth: terms acceptance bypassed for UI verification")
+            return
+        }
+        #endif
+
         do {
             let session = try await supabase.auth.session
             let userId = session.user.id.uuidString

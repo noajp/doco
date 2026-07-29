@@ -163,11 +163,12 @@ struct MapContentView: View {
 
             mapManager.region = newRegion
 
-            // NOTE: ここ（continuous）では cameraPosition へ書き戻さない。
-            // 書き戻すと Map が新しい指示と解釈して onMapCameraChange が再発火し、
-            // イベントループでログ洪水＆マップ描画不能になる。また起動時の
-            // ホームカントリーへのフライイン（isProgrammaticMove を立てない
-            // 直接代入）を途中で止めてしまう。書き戻しは移動終了ハンドラのみ。
+            // NOTE: onMapCameraChange の中では cameraPosition へ書き戻さないこと。
+            // (1) 書き戻し→Mapが新指示と解釈→再発火のイベントループでCPU100%になる。
+            // (2) このイベントはマップのサイズ確定前（CAMetalLayer 0x0）にも発火し、
+            //     その時点の context.camera は無効値のため、書き戻すとマップが
+            //     永久にグレーになる（TestFlight「地図が表示されない」の原因）。
+            // 巻き戻り対策の書き戻しは MainTabView 側で投稿UI開閉時に行う。
 
             // プログラムによる移動中でない場合のみ、ユーザーのドラッグと判定
             if !mapManager.isProgrammaticMove && mapManager.isCreatePostViewVisible {
@@ -178,22 +179,6 @@ struct MapContentView: View {
             }
         }
         .onMapCameraChange { context in
-            // 移動終了時にユーザー操作の最終位置を cameraPosition(Binding) へ
-            // 書き戻す。これを怠ると Binding には focusOnLocation が最後に
-            // 設定した .region(旧地点) が残り、投稿UI表示などでMapが再構築
-            // された瞬間に旧地点へ巻き戻る。値が変わったときだけ代入する
-            // ことで、代入→再発火→代入…のイベントループを遮断する。
-            if !mapManager.isProgrammaticMove {
-                mapManager.region = MKCoordinateRegion(
-                    center: context.camera.centerCoordinate,
-                    span: context.region.span
-                )
-                let current = MapCameraPosition.camera(context.camera)
-                if mapManager.cameraPosition != current {
-                    mapManager.cameraPosition = current
-                }
-            }
-
             // Cancel previous fetch task
             fetchDebounceTask?.cancel()
             dragDebounceTask?.cancel()
