@@ -565,13 +565,21 @@ struct CreatePostView: View {
 
     private func handleLocationButton() {
         // Check location permission status
-        let status = CLLocationManager().authorizationStatus
+        let status = mapLocationService.authorizationStatus
+        if status == .notDetermined {
+            // まだOSの許可ダイアログを出していない状態。設定誘導アラートを出すと
+            // 設定アプリにDoCoの位置情報項目が存在せずユーザーが詰む（MainTabView
+            // のLocationタブと同じバグ、PR #40の修正漏れ）。まずOSダイアログを出す。
+            // 許可されればdelegate経由で自動的に位置情報サービスが開始される。
+            mapLocationService.requestLocation()
+            return
+        }
         guard status == .authorizedWhenInUse || status == .authorizedAlways else {
+            // .denied / .restricted のみ設定アプリへ誘導
             viewModel.showingLocationPermissionAlert = true
             return
         }
 
-        // Request location permission if needed
         mapLocationService.startLocationServices()
 
         // Move to current location if available

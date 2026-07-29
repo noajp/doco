@@ -331,8 +331,13 @@ struct PostPin: View {
             }
 
             }  // Close VStack
-            .frame(width: cardWidth, height: cardHeight + 12, alignment: .top) // Added tail height
-            .padding(.bottom, bottomPadding)
+            // 高さは指定せずコンテンツに合わせて自動サイズにする。以前は
+            // 手計算の cardHeight を固定指定していたため、実際のレイアウトと
+            // 計算がズレるとアバター・IDの行がガラス枠の外へはみ出していた
+            // （テスター報告: 写真投稿でアイコンとIDがはみ出る）。
+            // 下の12ptは吹き出しの三角（tailHeight）の描画領域。
+            .frame(width: cardWidth, alignment: .top)
+            .padding(.bottom, bottomPadding + 12)
             // Apply transparent Liquid Glass effect with speech bubble
             .glassEffect(.clear, in: PostCardBubbleShape(cornerRadius: cardCornerRadius, tailWidth: 25, tailHeight: 12))
         }  // Close ZStack
