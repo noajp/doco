@@ -123,7 +123,13 @@ struct AvatarCropView: View {
     }
 
     private func cropImage() -> UIImage {
-        let imageSize = image.size
+        // EXIF回転を実ピクセルへ正規化してから切り抜く。生のcgImageは回転前の
+        // ピクセル並びのため、表示座標で計算したcropRectをそのまま適用すると
+        // 切り抜き位置がズレ、向き情報も失われてアイコンが横向きになる
+        // （スマホカメラの写真をアバターに設定すると横になるバグの原因）。
+        // fixOrientation後のsizeは表示上のsizeと同一なので座標計算は不変。
+        let normalized = image.fixOrientation()
+        let imageSize = normalized.size
         let displaySize = imageDisplaySize()
         let scaledDisplayWidth = displaySize.width * scale
         let scaledDisplayHeight = displaySize.height * scale
@@ -143,8 +149,8 @@ struct AvatarCropView: View {
             height: cropSizeInImage
         ).intersection(CGRect(origin: .zero, size: imageSize))
 
-        guard let cgImage = image.cgImage?.cropping(to: cropRect) else {
-            return image
+        guard let cgImage = normalized.cgImage?.cropping(to: cropRect) else {
+            return normalized
         }
 
         let outputSize: CGFloat = 400
