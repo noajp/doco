@@ -370,7 +370,7 @@ struct AppleSignUpProfileSetupView: View {
             // パスは `<小文字uid>/avatar.jpg`（Storage ポリシーはフォルダ先頭=uid を要求する）。
             var avatarUrl: String? = nil
             if let avatarImage = avatarImage,
-               let imageData = avatarImage.jpegData(compressionQuality: 0.8) {
+               let imageData = avatarImage.fixOrientation().jpegData(compressionQuality: 0.8) {
                 let uid = session.user.id.uuidString.lowercased()
                 let fileName = "\(uid)/avatar.jpg"
                 do {

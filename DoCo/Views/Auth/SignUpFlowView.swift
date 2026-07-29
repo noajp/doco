@@ -580,7 +580,7 @@ struct SignUpStep2View: View {
             // アバター画像をアップロード（best-effort: 失敗してもアカウント作成は止めない）。
             // パスの uid は小文字に揃える（Storage ポリシー / 既存データの規約に合わせる）。
             if let image = avatarImage,
-               let imageData = image.jpegData(compressionQuality: 0.8) {
+               let imageData = image.fixOrientation().jpegData(compressionQuality: 0.8) {
                 let uid = session.user.id.uuidString.lowercased()
                 let fileName = "\(uid)/avatar.jpg"
                 do {
