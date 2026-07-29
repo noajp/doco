@@ -68,7 +68,7 @@ class MapManager: ObservableObject {
     //###########################################################################
 
     // Display mode thresholds (mapSpan latitudeDelta)
-    private let fullSizeThreshold = 0.1        // ~10km - Full size PostPin (text only)
+    private let fullSizeThreshold = 0.2        // ~20km - Full size PostPin (text only)
     private let fullSizePhotoThreshold = 0.05   // ~5km - Full size PostPin (with photo)。0.005(~500m)だと文字が読める高度まで拡大しないと内容が見えないというテスターフィードバックで引き上げ
     private let thumbnailLargeThreshold = 0.2  // ~20km - Large thumbnails (70px)
     private let thumbnailSmallThreshold = 0.5  // ~50km - Small thumbnails (50px)
