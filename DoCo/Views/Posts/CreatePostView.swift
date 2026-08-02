@@ -123,9 +123,9 @@ struct CreatePostView: View {
             if let image = newImage {
                 logger.info("Image captured, processing...")
                 // 画像を正方形にクロップして角丸を適用
-                if let croppedImage = cropToSquare(image: image) {
-                    viewModel.selectedImageData = croppedImage.jpegData(compressionQuality: 0.8)
-                }
+                // 任意アスペクト比対応（Twitter方式）: 正方形に切り抜かず、
+                // EXIF回転だけ実ピクセルへ正規化して撮影したままの比率で投稿する
+                viewModel.selectedImageData = image.fixOrientation().jpegData(compressionQuality: 0.8)
                 // 画像処理後にcapturedImageをリセット
                 viewModel.capturedImage = nil
                 viewModel.showingCamera = false
@@ -161,14 +161,14 @@ struct CreatePostView: View {
             // （DOCO_DEV_FAKE_PHOTO=1 のときのみ。リリースには含まれない）
             if ProcessInfo.processInfo.environment["DOCO_DEV_FAKE_PHOTO"] == "1",
                viewModel.selectedImageData == nil {
-                let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1600))
+                let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 1200))
                 let testImage = renderer.image { ctx in
                     UIColor.systemTeal.setFill()
-                    ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 1600))
+                    ctx.fill(CGRect(x: 0, y: 0, width: 1600, height: 1200))
                     UIColor.white.setFill()
-                    ctx.fill(CGRect(x: 500, y: 700, width: 200, height: 200))
+                    ctx.fill(CGRect(x: 700, y: 500, width: 200, height: 200))
                 }
-                viewModel.selectedImageData = testImage.croppedToSquare().jpegData(compressionQuality: 0.8)
+                viewModel.selectedImageData = testImage.fixOrientation().jpegData(compressionQuality: 0.8)
             }
             #endif
 
@@ -342,16 +342,15 @@ struct CreatePostView: View {
             if let imageData = viewModel.selectedImageData, let uiImage = UIImage(data: imageData) {
                 VStack(spacing: 4) {
                     ZStack(alignment: .topTrailing) {
+                        // 任意アスペクト比: 切り抜かず .fit で全体を表示（枠内に収まる
+                        // ためタップ判定のはみ出しも発生しない）。allowsHitTesting は
+                        // 二重の保険（POSTボタンをプレビューが覆って押せなくなった
+                        // 過去バグの再発防止）
                         Image(uiImage: uiImage)
                             .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: 336, height: 250) // 4:3のアスペクト比で横長に
+                            .aspectRatio(contentMode: .fit)
+                            .frame(maxWidth: 336, maxHeight: 250)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
-                            // .fill は見えない部分のタップ判定がフレーム外へはみ出す
-                            // （clipShapeは描画のみでヒット領域を切らない）。正方形
-                            // 画像を4:3枠に入れると上下±43ptあふれ、ヘッダーの
-                            // POSTボタンを覆って押せなくなっていた。プレビュー自体は
-                            // タップ不要なので判定を無効化（削除✕ボタンは別ビューで有効なまま）
                             .allowsHitTesting(false)
 
                         // 削除ボタン

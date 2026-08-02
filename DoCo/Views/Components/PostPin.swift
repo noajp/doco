@@ -179,15 +179,20 @@ struct PostPin: View {
             if let imageData = post.imageData {
                 let inset: CGFloat = 3
                 let imageWidth = cardWidth - inset * 2
-                let imageHeight = imageWidth * 0.75 // 4:3のアスペクト比で横長に
+                let imageHeight = imageWidth * 0.75 // プレースホルダー用 4:3
 
                 if let uiImage = UIImage(data: imageData) {
+                    // 任意アスペクト比: 実画像の縦横比で表示する（極端な比率のみ
+                    // 0.5〜1.35にクランプ。カメラ写真は縦3:4=1.33が上限なので通常は
+                    // 切り抜きなしで全体が表示される）
+                    let ratio = min(max(uiImage.size.height / max(uiImage.size.width, 1), 0.5), 1.35)
                     Image(uiImage: uiImage)
                         .resizable()
                         .interpolation(.high)
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: imageWidth, height: imageHeight)
+                        .frame(width: imageWidth, height: imageWidth * ratio)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .padding(.horizontal, inset)
                         .padding(.top, 3)
                         .padding(.bottom, isPhotoOnly ? 3 : 0)
@@ -213,11 +218,13 @@ struct PostPin: View {
                 let imageWidth = cardWidth - inset * 2
                 let imageHeight = imageWidth * 0.75 // 4:3のアスペクト比で横長に
                 AsyncImage(url: URL(string: imageUrl)) { image in
+                    // 任意アスペクト比: .fit + 幅固定で実画像の縦横比のまま表示
+                    // （投稿はカメラ撮影のみなので比率は横4:3〜縦3:4の範囲に収まる）
                     image
                         .resizable()
                         .interpolation(.high)
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: imageWidth, height: imageHeight)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: imageWidth)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 } placeholder: {
                     Rectangle()
