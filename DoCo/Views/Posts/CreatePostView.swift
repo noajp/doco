@@ -42,11 +42,15 @@ struct CreatePostView: View {
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
 
-    /// プレビュー画像の表示サイズ。ピンと同様にカード幅いっぱい×実比率で表示し、
-    /// 縦写真のみ高さ400ptで頭打ち（Twitter同様、超過分はわずかにクロップ）
-    private let previewImageWidth: CGFloat = 336
+    /// プレビュー画像の表示サイズ。横写真はカード幅いっぱい、縦写真は幅を絞って
+    /// 表示する（幅いっぱい×実比率だとカードが縦590ptになりiPhoneで画面から
+    /// はみ出すため。Twitterの投稿画面と同じ考え方）。3:4の縦写真は300ptで
+    /// クロップなしに収まる
+    private var previewImageWidth: CGFloat {
+        viewModel.selectedImageIsPortrait ? 225 : 336
+    }
     private var previewImageHeight: CGFloat {
-        min(previewImageWidth * viewModel.selectedImageAspectRatio, 400)
+        min(previewImageWidth * viewModel.selectedImageAspectRatio, 320)
     }
 
     /// カードの表示高さ。ヘッダー40+画像+本文56+下部80+余白に追従する
@@ -85,9 +89,12 @@ struct CreatePostView: View {
                     }
                     .shadow(radius: 10)
                     .position(x: geometry.size.width / 2, y: geometry.size.height / 1.8) // 画面の中央やや下に固定
-                    .ignoresSafeArea(.keyboard) // キーボードが表示されてもカードを動かさない
                 }
             }
+            // GeometryReader自体に指定しないと、キーボード表示時に geometry.size が
+            // 縮んで position の基準が上へずれ、カード上部が画面外へ切れる
+            // （縦写真＋キーボードでPOSTボタンがステータスバーに重なった原因）
+            .ignoresSafeArea(.keyboard)
 
             // Privacy selection popup from bottom - outside GeometryReader
             if viewModel.showPrivacyDropdown {
