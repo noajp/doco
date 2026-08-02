@@ -724,7 +724,7 @@ struct CreatePostView: View {
     // MARK: - Post Creation
     // Function: createPost
     // Overview: Create new post with text, image, and location data
-    // Processing: Capture form values → Close UI → Call PostManager async → Handle errors
+    // Processing: Capture form values → Close UI → Submit via PostSubmissionManager
     //###########################################################################
 
     private func createPost() {
@@ -741,21 +741,17 @@ struct CreatePostView: View {
         // Close UI immediately
         isPresented = false
 
-        // Create post after UI is closed
-        Task {
-            do {
-                try await PostManager.shared.createPost(
-                    content: text,
-                    imageData: imageData,
-                    location: loc,
-                    locationName: locationName,
-                    isAnonymous: privacy == .anonymous
-                )
-                logger.info("Post created successfully")
-            } catch {
-                logger.error("Failed to create post: \(error.localizedDescription)")
-            }
-        }
+        // このViewは閉じてしまうので、送信と失敗通知はViewの外の
+        // PostSubmissionManagerに委ねる（失敗時はトップレベルのトーストで再試行可能）
+        PostSubmissionManager.shared.submit(
+            PostSubmissionManager.PendingPost(
+                content: text,
+                imageData: imageData,
+                location: loc,
+                locationName: locationName,
+                isAnonymous: privacy == .anonymous
+            )
+        )
     }
 
     // 位置情報取得関数
