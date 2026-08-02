@@ -36,6 +36,9 @@ struct CreatePostView: View {
     @StateObject private var viewModel = CreatePostViewModel()
     @StateObject private var mapLocationService = MapLocationService()
     @EnvironmentObject var appSettings: AppSettings
+    // キーボードの表示状態（両TextEditorのフォーカスと連動）。
+    // 外側タップ/スワイプでの確実なキーボード閉じに使う
+    @FocusState private var isTextEditorFocused: Bool
 
     private let logger = SecureLogger.shared
 
@@ -67,6 +70,20 @@ struct CreatePostView: View {
     
     var body: some View {
         ZStack {
+            // 入力中はカード外（地図側）へのタップ/スワイプでキーボードを閉じる。
+            // このシールドがないと、外側の操作は地図のパンに吸われてキーボードを
+            // 閉じる手段が「たまたまスクロールできた場合」だけになる（テスター報告）。
+            // シールドはキーボード表示中のみ存在するので、通常時の地図操作は不変。
+            if isTextEditorFocused {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea()
+                    .onTapGesture { isTextEditorFocused = false }
+                    .gesture(
+                        DragGesture(minimumDistance: 10)
+                            .onChanged { _ in isTextEditorFocused = false }
+                    )
+            }
+
             GeometryReader { geometry in
                 ZStack {
                     // Popup content with speech bubble design
@@ -118,6 +135,15 @@ struct CreatePostView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: viewModel.showPrivacyDropdown)
+        .toolbar {
+            // キーボード上部の確実な「閉じる」導線
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("閉じる") {
+                    isTextEditorFocused = false
+                }
+            }
+        }
         .onDisappear {
             // Clean up when popup closes
             mapManager.draftPostCoordinate = nil
@@ -434,6 +460,7 @@ struct CreatePostView: View {
                         .foregroundColor(viewModel.weightedCharacterCount > 60 ? .red : .white)
                         .scrollContentBackground(.hidden)
                         .background(Color.clear)
+                        .focused($isTextEditorFocused)
                     }
                     .frame(height: 56)
                 }
@@ -475,6 +502,7 @@ struct CreatePostView: View {
                     .foregroundColor(viewModel.weightedCharacterCount > 60 ? .red : .white)
                     .scrollContentBackground(.hidden)
                     .background(Color.clear)
+                    .focused($isTextEditorFocused)
                 }
                 .frame(height: 140) // 固定高さでスクロール可能に
             }
