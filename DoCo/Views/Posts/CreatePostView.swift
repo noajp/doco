@@ -156,6 +156,22 @@ struct CreatePostView: View {
             // CreatePostViewが表示されたことを通知
             mapManager.isCreatePostViewVisible = true
 
+            #if DEBUG
+            // シミュレータ検証用: カメラが無い環境で「写真添付済み」状態を再現する
+            // （DOCO_DEV_FAKE_PHOTO=1 のときのみ。リリースには含まれない）
+            if ProcessInfo.processInfo.environment["DOCO_DEV_FAKE_PHOTO"] == "1",
+               viewModel.selectedImageData == nil {
+                let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1600))
+                let testImage = renderer.image { ctx in
+                    UIColor.systemTeal.setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 1600))
+                    UIColor.white.setFill()
+                    ctx.fill(CGRect(x: 500, y: 700, width: 200, height: 200))
+                }
+                viewModel.selectedImageData = testImage.croppedToSquare().jpegData(compressionQuality: 0.8)
+            }
+            #endif
+
             // Use initial location if provided
             if let initial = initialLocation {
                 viewModel.postLocation = initial
@@ -331,6 +347,12 @@ struct CreatePostView: View {
                             .aspectRatio(contentMode: .fill)
                             .frame(width: 336, height: 250) // 4:3のアスペクト比で横長に
                             .clipShape(RoundedRectangle(cornerRadius: 8))
+                            // .fill は見えない部分のタップ判定がフレーム外へはみ出す
+                            // （clipShapeは描画のみでヒット領域を切らない）。正方形
+                            // 画像を4:3枠に入れると上下±43ptあふれ、ヘッダーの
+                            // POSTボタンを覆って押せなくなっていた。プレビュー自体は
+                            // タップ不要なので判定を無効化（削除✕ボタンは別ビューで有効なまま）
+                            .allowsHitTesting(false)
 
                         // 削除ボタン
                         Button(action: {
