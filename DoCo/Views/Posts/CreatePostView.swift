@@ -42,15 +42,20 @@ struct CreatePostView: View {
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
 
-    /// プレビュー画像の表示サイズ。横写真はカード幅いっぱい、縦写真は幅を絞って
-    /// 表示する（幅いっぱい×実比率だとカードが縦590ptになりiPhoneで画面から
-    /// はみ出すため。Twitterの投稿画面と同じ考え方）。3:4の縦写真は300ptで
-    /// クロップなしに収まる
+    /// カードの幅。縦写真のときはカード全体を小さくする（幅360のままだと
+    /// 実比率表示でカードが縦590ptになりiPhoneで画面からはみ出し、プレビュー
+    /// だけ縮めると左右の余白が目立つため、カードごとミニ版にする）
+    private var cardDisplayWidth: CGFloat {
+        guard viewModel.selectedImageData != nil else { return 360 }
+        return viewModel.selectedImageIsPortrait ? 280 : 360
+    }
+
+    /// プレビュー画像はカード幅いっぱい×実比率（余白なし）。縦写真は360ptで頭打ち
     private var previewImageWidth: CGFloat {
-        viewModel.selectedImageIsPortrait ? 225 : 336
+        cardDisplayWidth - 24
     }
     private var previewImageHeight: CGFloat {
-        min(previewImageWidth * viewModel.selectedImageAspectRatio, 320)
+        min(previewImageWidth * viewModel.selectedImageAspectRatio, 360)
     }
 
     /// カードの表示高さ。ヘッダー40+画像+本文56+下部80+余白に追従する
@@ -71,7 +76,7 @@ struct CreatePostView: View {
                             VStack(spacing: 0) {
                                 postCreationView
                             }
-                            .frame(width: 360, height: cardDisplayHeight)
+                            .frame(width: cardDisplayWidth, height: cardDisplayHeight)
                             .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 10))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10)
@@ -89,12 +94,9 @@ struct CreatePostView: View {
                     }
                     .shadow(radius: 10)
                     .position(x: geometry.size.width / 2, y: geometry.size.height / 1.8) // 画面の中央やや下に固定
+                    .ignoresSafeArea(.keyboard)
                 }
             }
-            // GeometryReader自体に指定しないと、キーボード表示時に geometry.size が
-            // 縮んで position の基準が上へずれ、カード上部が画面外へ切れる
-            // （縦写真＋キーボードでPOSTボタンがステータスバーに重なった原因）
-            .ignoresSafeArea(.keyboard)
 
             // Privacy selection popup from bottom - outside GeometryReader
             if viewModel.showPrivacyDropdown {
@@ -274,7 +276,7 @@ struct CreatePostView: View {
     private var headerView: some View {
         Rectangle()
             .fill(Color.clear)
-            .frame(width: 360, height: 40)
+            .frame(width: cardDisplayWidth, height: 40)
             .overlay(alignment: .topLeading) {
                 headerCloseButton
                     .padding(.leading, 10)
