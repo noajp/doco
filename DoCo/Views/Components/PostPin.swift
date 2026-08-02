@@ -217,21 +217,35 @@ struct PostPin: View {
                 let inset: CGFloat = 3
                 let imageWidth = cardWidth - inset * 2
                 let imageHeight = imageWidth * 0.75 // 4:3のアスペクト比で横長に
-                AsyncImage(url: URL(string: imageUrl)) { image in
-                    // 任意アスペクト比: .fit + 幅固定で実画像の縦横比のまま表示
-                    // （投稿はカメラ撮影のみなので比率は横4:3〜縦3:4の範囲に収まる）
-                    image
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: imageWidth)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.3))
-                        .frame(width: imageWidth, height: imageHeight)
-                        .overlay(ProgressView().scaleEffect(0.45))
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                AsyncImage(url: URL(string: imageUrl)) { phase in
+                    switch phase {
+                    case .success(let image):
+                        // 任意アスペクト比: .fit + 幅固定で実画像の縦横比のまま表示
+                        // （投稿はカメラ撮影のみなので比率は横4:3〜縦3:4の範囲に収まる）
+                        image
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: imageWidth)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    case .failure:
+                        // 失敗したら永遠にスピナーを回さずアイコンで明示する
+                        Rectangle()
+                            .fill(Color.gray.opacity(0.3))
+                            .frame(width: imageWidth, height: imageHeight)
+                            .overlay(
+                                Image(systemName: "photo.badge.exclamationmark")
+                                    .foregroundColor(.white.opacity(0.6))
+                                    .font(.system(size: 24))
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    case .empty, _:
+                        Rectangle()
+                            .fill(Color.gray.opacity(0.3))
+                            .frame(width: imageWidth, height: imageHeight)
+                            .overlay(ProgressView().scaleEffect(0.45))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
                 }
                 .id("\(post.id)-async-image") // AsyncImageに明示的なIDを付与してキャッシュ混乱を防止
                 .padding(.horizontal, inset)
