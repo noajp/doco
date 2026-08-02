@@ -42,6 +42,19 @@ struct CreatePostView: View {
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
 
+    /// プレビュー画像の表示サイズ。ピンと同様にカード幅いっぱい×実比率で表示し、
+    /// 縦写真のみ高さ400ptで頭打ち（Twitter同様、超過分はわずかにクロップ）
+    private let previewImageWidth: CGFloat = 336
+    private var previewImageHeight: CGFloat {
+        min(previewImageWidth * viewModel.selectedImageAspectRatio, 400)
+    }
+
+    /// カードの表示高さ。ヘッダー40+画像+本文56+下部80+余白に追従する
+    private var cardDisplayHeight: CGFloat {
+        guard viewModel.selectedImageData != nil else { return 290 }
+        return previewImageHeight + 190
+    }
+
     
     var body: some View {
         ZStack {
@@ -54,7 +67,7 @@ struct CreatePostView: View {
                             VStack(spacing: 0) {
                                 postCreationView
                             }
-                            .frame(width: 360, height: viewModel.selectedImageData != nil ? 470 : 290)
+                            .frame(width: 360, height: cardDisplayHeight)
                             .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 10))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10)
@@ -124,10 +137,8 @@ struct CreatePostView: View {
                 logger.info("Image captured, processing...")
                 // 画像を正方形にクロップして角丸を適用
                 // 任意アスペクト比対応（Twitter方式）: 正方形に切り抜かず撮影した
-                // ままの比率で投稿する。resizedToFitで長辺2048pxへ縮小（回転の
-                // 正規化も兼ねる）。フル解像度のままだと1枚3〜4MBになり、ピンでの
-                // 読み込みが遅い/失敗する（テスター報告: ずっとローディング中）
-                viewModel.selectedImageData = image.resizedToFit(maxDimension: 2048).jpegData(compressionQuality: 0.8)
+                // ままの比率で投稿する（縮小・回転正規化・縦横判定はVM側で実施）
+                viewModel.setSelectedImage(image)
                 // 画像処理後にcapturedImageをリセット
                 viewModel.capturedImage = nil
                 viewModel.showingCamera = false
@@ -161,16 +172,21 @@ struct CreatePostView: View {
             #if DEBUG
             // シミュレータ検証用: カメラが無い環境で「写真添付済み」状態を再現する
             // （DOCO_DEV_FAKE_PHOTO=1 のときのみ。リリースには含まれない）
-            if ProcessInfo.processInfo.environment["DOCO_DEV_FAKE_PHOTO"] == "1",
+            if let fakeMode = ProcessInfo.processInfo.environment["DOCO_DEV_FAKE_PHOTO"],
+               fakeMode != "0",
                viewModel.selectedImageData == nil {
-                let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 1200))
+                // "portrait" 指定で縦写真、それ以外は横写真を注入
+                let size = fakeMode == "portrait"
+                    ? CGSize(width: 1200, height: 1600)
+                    : CGSize(width: 1600, height: 1200)
+                let renderer = UIGraphicsImageRenderer(size: size)
                 let testImage = renderer.image { ctx in
                     UIColor.systemTeal.setFill()
-                    ctx.fill(CGRect(x: 0, y: 0, width: 1600, height: 1200))
+                    ctx.fill(CGRect(origin: .zero, size: size))
                     UIColor.white.setFill()
-                    ctx.fill(CGRect(x: 700, y: 500, width: 200, height: 200))
+                    ctx.fill(CGRect(x: size.width / 2 - 100, y: size.height / 2 - 100, width: 200, height: 200))
                 }
-                viewModel.selectedImageData = testImage.fixOrientation().jpegData(compressionQuality: 0.8)
+                viewModel.setSelectedImage(testImage)
             }
             #endif
 
@@ -220,7 +236,7 @@ struct CreatePostView: View {
         }()
 
         // カードの高さ（画像あり: 470, なし: 290）+ 三角の高さ（25）
-        let cardHeight: CGFloat = viewModel.selectedImageData != nil ? 470 : 290
+        let cardHeight: CGFloat = cardDisplayHeight
         let tailHeight: CGFloat = 25
 
         // カードの位置は画面の中央やや下（y: screenHeight / 1.8）
@@ -348,10 +364,14 @@ struct CreatePostView: View {
                         // ためタップ判定のはみ出しも発生しない）。allowsHitTesting は
                         // 二重の保険（POSTボタンをプレビューが覆って押せなくなった
                         // 過去バグの再発防止）
+                        // カード幅いっぱい×実比率で表示（ピンの見た目に合わせる）。
+                        // 縦写真は高さ上限でわずかにクロップされるため .fill+clip。
+                        // タップ判定のはみ出しは allowsHitTesting(false) で遮断
+                        // （POSTボタンが押せなくなった過去バグの再発防止）
                         Image(uiImage: uiImage)
                             .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(maxWidth: 336, maxHeight: 250)
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: previewImageWidth, height: previewImageHeight)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .allowsHitTesting(false)
 

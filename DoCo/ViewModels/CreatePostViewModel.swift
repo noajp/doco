@@ -30,6 +30,9 @@ class CreatePostViewModel: ObservableObject {
     @Published var isSubmitting: Bool = false
     @Published var showingCamera: Bool = false
     @Published var selectedImageData: Data?
+    @Published var selectedImageIsPortrait: Bool = false
+    /// 選択中画像の縦横比（height / width）。プレビューを実比率で表示するために保持
+    @Published var selectedImageAspectRatio: CGFloat = 0.75
     @Published var capturedImage: UIImage?
     @Published var isLoadingLocation: Bool = false
     @Published var currentLocationName: String?
@@ -151,6 +154,17 @@ class CreatePostViewModel: ObservableObject {
     // Overview: Crop image to square aspect ratio for consistent post display
     // Processing: Calculate crop rect → Apply crop → Return processed image
     //###########################################################################
+
+    /// 撮影/注入された画像を投稿用に整えてセットする（縮小＋回転正規化＋縦横判定）。
+    /// プレビューとカードの高さは縦写真かどうかで変わるため、必ずここを通すこと。
+    func setSelectedImage(_ image: UIImage) {
+        let resized = image.resizedToFit(maxDimension: 2048)
+        selectedImageIsPortrait = resized.size.height > resized.size.width
+        selectedImageAspectRatio = resized.size.width > 0
+            ? resized.size.height / resized.size.width
+            : 0.75
+        selectedImageData = resized.jpegData(compressionQuality: 0.8)
+    }
 
     func cropToSquare(image: UIImage) -> UIImage? {
         // 共有実装（UIImage+Extensions）に委譲。EXIF回転を正規化してから
