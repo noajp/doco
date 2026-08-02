@@ -11,6 +11,8 @@ struct MainTabView: View {
     @EnvironmentObject var notificationService: NotificationService
     @StateObject private var mapManager = MapManager()
     @StateObject private var locationManager = MapLocationService()
+    // 投稿UIは送信前に閉じるため、失敗通知はViewの外で保持・表示する
+    @ObservedObject private var postSubmission = PostSubmissionManager.shared
     @State private var showingProfileSetup = false
     @State private var showingCreatePost = false
     @State private var showingAuth = false
@@ -376,6 +378,80 @@ struct MainTabView: View {
             .animation(.easeInOut(duration: 0.3), value: showingCreatePost)
         }
 
+        // 投稿失敗トースト: CreatePostViewは送信前に閉じるため、
+        // 失敗はここ（常に生きているトップレベル）で表示・再試行させる
+        if postSubmission.failedPost != nil {
+            postFailureToast
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(200)
+        }
+
+    }
+
+    // MARK: - Post Failure Toast
+
+    private var postFailureToast: some View {
+        VStack {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 18))
+                    .foregroundColor(MinimalDesign.Colors.accentRed)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("投稿に失敗しました")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(MinimalDesign.Colors.text)
+                    if !postSubmission.failureMessage.isEmpty {
+                        Text(postSubmission.failureMessage)
+                            .font(.system(size: 12))
+                            .foregroundColor(MinimalDesign.Colors.textSecondary)
+                            .lineLimit(2)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        postSubmission.retry()
+                    }
+                }) {
+                    if postSubmission.isSubmitting {
+                        ProgressView()
+                            .tint(MinimalDesign.Colors.text)
+                    } else {
+                        Text("再試行")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(MinimalDesign.Colors.text)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.white.opacity(0.15), in: Capsule())
+                    }
+                }
+                .disabled(postSubmission.isSubmitting)
+
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        postSubmission.dismissFailure()
+                    }
+                }) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(MinimalDesign.Colors.textSecondary)
+                        .frame(width: 28, height: 28)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(MinimalDesign.Colors.secondaryBackground, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.1), lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+
+            Spacer()
+        }
+        .animation(.easeInOut(duration: 0.3), value: postSubmission.failedPost == nil)
     }
 
     // MARK: - Tab Selection Handler
