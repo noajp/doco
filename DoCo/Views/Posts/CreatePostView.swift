@@ -123,9 +123,11 @@ struct CreatePostView: View {
             if let image = newImage {
                 logger.info("Image captured, processing...")
                 // 画像を正方形にクロップして角丸を適用
-                // 任意アスペクト比対応（Twitter方式）: 正方形に切り抜かず、
-                // EXIF回転だけ実ピクセルへ正規化して撮影したままの比率で投稿する
-                viewModel.selectedImageData = image.fixOrientation().jpegData(compressionQuality: 0.8)
+                // 任意アスペクト比対応（Twitter方式）: 正方形に切り抜かず撮影した
+                // ままの比率で投稿する。resizedToFitで長辺2048pxへ縮小（回転の
+                // 正規化も兼ねる）。フル解像度のままだと1枚3〜4MBになり、ピンでの
+                // 読み込みが遅い/失敗する（テスター報告: ずっとローディング中）
+                viewModel.selectedImageData = image.resizedToFit(maxDimension: 2048).jpegData(compressionQuality: 0.8)
                 // 画像処理後にcapturedImageをリセット
                 viewModel.capturedImage = nil
                 viewModel.showingCamera = false

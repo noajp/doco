@@ -460,9 +460,10 @@ final class MyPageViewModel: ObservableObject {
         do {
             let client = await SupabaseManager.shared.client
 
-            // fixOrientation: アバターと同様、回転を正規化してからアップロード
+            // resizedToFit: 回転の正規化＋長辺2048pxへ縮小してからアップロード
+            // （ライブラリのフル解像度写真をそのまま上げると表示が重い）
             let jpegData: Data
-            if let ui = UIImage(data: imageData), let d = ui.fixOrientation().jpegData(compressionQuality: 0.85) {
+            if let ui = UIImage(data: imageData), let d = ui.resizedToFit(maxDimension: 2048).jpegData(compressionQuality: 0.85) {
                 jpegData = d
             } else {
                 jpegData = imageData
