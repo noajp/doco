@@ -84,6 +84,11 @@ struct CameraPreview: UIViewRepresentable {
         var photoOutput: AVCapturePhotoOutput?
         var previewLayer: AVCaptureVideoPreviewLayer?
         var currentPosition: AVCaptureDevice.Position = .back
+        // 端末の物理的な向き（重力ベース）を撮影へ反映するためのコーディネーター。
+        // これを使って撮影時に connection.videoRotationAngle を設定しないと、
+        // 横に構えて撮っても常に縦持ち前提の向きで保存され、横写真が横倒しになる。
+        // 重力ベースなので画面の回転ロック中でも正しく機能する。
+        var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
 
         init(_ parent: CameraPreview) {
             self.parent = parent
@@ -111,6 +116,15 @@ struct CameraPreview: UIViewRepresentable {
 
         @objc func capturePhoto() {
             guard let photoOutput = photoOutput else { return }
+
+            // 撮影直前に、端末を構えている向きを撮影データの向きへ反映する
+            if let coordinator = rotationCoordinator,
+               let connection = photoOutput.connection(with: .video) {
+                let angle = coordinator.videoRotationAngleForHorizonLevelCapture
+                if connection.isVideoRotationAngleSupported(angle) {
+                    connection.videoRotationAngle = angle
+                }
+            }
 
             var settings = AVCapturePhotoSettings()
             if photoOutput.availablePhotoCodecTypes.contains(.hevc) {
@@ -179,6 +193,7 @@ struct CameraPreview: UIViewRepresentable {
             previewLayer.frame = view.bounds
             view.layer.addSublayer(previewLayer)
             self.previewLayer = previewLayer
+            self.rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
 
             DispatchQueue.global(qos: .userInitiated).async {
                 captureSession.startRunning()
@@ -205,6 +220,14 @@ struct CameraPreview: UIViewRepresentable {
                    let newInput = try? AVCaptureDeviceInput(device: device),
                    session.canAddInput(newInput) {
                     session.addInput(newInput)
+                    // カメラが変わったので回転コーディネーターも新デバイスで作り直す
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.rotationCoordinator = AVCaptureDevice.RotationCoordinator(
+                            device: device,
+                            previewLayer: self.previewLayer
+                        )
+                    }
                 }
 
                 session.commitConfiguration()
