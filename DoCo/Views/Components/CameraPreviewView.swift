@@ -20,32 +20,8 @@ struct CameraPreviewView: View {
             CameraPreview(capturedImage: $capturedImage, position: cameraPosition)
                 .ignoresSafeArea()
 
-            // 正方形の撮影ガイド: 投稿は中央スクエアに切り抜かれるため、
-            // 実際に投稿される範囲だけを明るく見せ、範囲外を暗くマスクする。
-            // これがないと「撮ったときの見た目と投稿結果が違う」齟齬になる
-            // （TestFlightフィードバック）。
-            GeometryReader { geo in
-                let side = min(geo.size.width, geo.size.height)
-                let squareRect = CGRect(
-                    x: (geo.size.width - side) / 2,
-                    y: (geo.size.height - side) / 2,
-                    width: side,
-                    height: side
-                )
-                Path { path in
-                    path.addRect(CGRect(origin: .zero, size: geo.size))
-                    path.addRect(squareRect)
-                }
-                .fill(Color.black.opacity(0.55), style: FillStyle(eoFill: true))
-                .overlay(
-                    Rectangle()
-                        .stroke(Color.white.opacity(0.6), lineWidth: 1)
-                        .frame(width: side, height: side)
-                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                )
-                .allowsHitTesting(false)
-            }
-            .ignoresSafeArea()
+            // NOTE: 以前は正方形切り抜き仕様に合わせたスクエアガイドを表示していたが、
+            // 任意アスペクト比対応（撮影したままの比率で投稿）によりガイドは不要になった
 
             VStack {
                 HStack {
