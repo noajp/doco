@@ -144,15 +144,6 @@ struct CreatePostView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: viewModel.showPrivacyDropdown)
-        .toolbar {
-            // キーボード上部の確実な「閉じる」導線
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("閉じる") {
-                    isTextEditorFocused = false
-                }
-            }
-        }
         .onDisappear {
             // Clean up when popup closes
             mapManager.draftPostCoordinate = nil
