@@ -50,7 +50,7 @@ struct CreatePostView: View {
     /// だけ縮めると左右の余白が目立つため、カードごとミニ版にする）
     private var cardDisplayWidth: CGFloat {
         guard viewModel.selectedImageData != nil else { return 360 }
-        return viewModel.selectedImageIsPortrait ? 280 : 360
+        return viewModel.selectedImageIsPortrait ? 260 : 360
     }
 
     /// プレビュー画像はカード幅いっぱい×実比率（余白なし）。縦写真は360ptで頭打ち
@@ -58,7 +58,7 @@ struct CreatePostView: View {
         cardDisplayWidth - 24
     }
     private var previewImageHeight: CGFloat {
-        min(previewImageWidth * viewModel.selectedImageAspectRatio, 360)
+        min(previewImageWidth * viewModel.selectedImageAspectRatio, 300)
     }
 
     /// カードの表示高さ。ヘッダー40+画像+本文56+下部80+余白に追従する
@@ -110,7 +110,16 @@ struct CreatePostView: View {
                         }
                     }
                     .shadow(radius: 10)
-                    .position(x: geometry.size.width / 2, y: geometry.size.height / 1.8) // 画面の中央やや下に固定
+                    // 通常時は画面の中央やや下。キーボード表示中は上端を画面上部から
+                    // 60ptに固定する（中央基準のままだとキーボードで基準領域が縮み、
+                    // カード上端＝POSTボタンがステータスバーに張り付いて押せなくなる）
+                    .position(
+                        x: geometry.size.width / 2,
+                        y: isTextEditorFocused
+                            ? (cardDisplayHeight + 25) / 2 + 60
+                            : geometry.size.height / 1.8
+                    )
+                    .animation(.easeInOut(duration: 0.25), value: isTextEditorFocused)
                     .ignoresSafeArea(.keyboard)
                 }
             }
@@ -335,14 +344,20 @@ struct CreatePostView: View {
         .accessibilityLabel(Text("投稿を閉じる"))
     }
 
+    /// 投稿を実行（カード上のPOSTとキーボードツールバーのPOSTで共用）
+    private func submitPost() {
+        // 画像がある場合はテキストなしでもOK
+        let hasValidContent = viewModel.selectedImageData != nil || (!viewModel.postText.isEmpty && viewModel.weightedCharacterCount <= 60)
+        guard hasValidContent else {
+            return
+        }
+        isTextEditorFocused = false
+        createPost()
+    }
+
     private var postActionButton: some View {
         Button(action: {
-            // 画像がある場合はテキストなしでもOK
-            let hasValidContent = viewModel.selectedImageData != nil || (!viewModel.postText.isEmpty && viewModel.weightedCharacterCount <= 60)
-            guard hasValidContent else {
-                return
-            }
-            createPost()
+            submitPost()
         }) {
             Text("POST")
                 .font(.system(size: 15, weight: .bold))
