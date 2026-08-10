@@ -6,7 +6,11 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if authManager.isAuthenticated {
+            if authManager.isCheckingSession {
+                // 起動直後のセッション復元中はスプラッシュを表示。
+                // これがないと復元完了までサインイン画面がチラ見えする
+                launchSplash
+            } else if authManager.isAuthenticated {
                 if termsService.isChecking {
                     // Loading state while checking terms
                     ZStack {
@@ -49,6 +53,31 @@ struct ContentView: View {
                 }
             } else {
                 termsService.reset()
+            }
+        }
+    }
+
+    // MARK: - Launch Splash
+
+    /// 起動時スプラッシュ: サインイン画面のロゴ部分と同じ表示（ボタン類なし）。
+    /// 見た目を揃えることで、未ログイン時はスプラッシュ→サインイン画面への
+    /// 遷移が「ボタンが現れるだけ」になり継ぎ目が目立たない
+    private var launchSplash: some View {
+        ZStack {
+            MinimalDesign.Colors.background
+                .ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                Text("DoCo")
+                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .tracking(2)
+
+                Text("Break free from the timeline,\nexpand your world")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.white.opacity(0.7))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
             }
         }
     }

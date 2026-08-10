@@ -27,6 +27,10 @@ class AuthManager: AuthServiceProtocol {
     @Published var currentUser: AppUser?
     @Published var isAuthenticated = false
     @Published var isLoading = false
+    /// 起動時のセッション復元が完了するまでtrue。これを見ずにisAuthenticatedだけで
+    /// 分岐すると、復元完了までの間ログイン済みユーザーにもサインイン画面が
+    /// チラ見えする（起動のたびに一瞬サインアップ画面が見える報告の原因）
+    @Published var isCheckingSession = true
     @Published var pendingProfileSetupSession: Session?  // 新規ユーザーのプロフィール設定待ちセッション
 
     private let logger = SecureLogger.shared
@@ -43,6 +47,7 @@ class AuthManager: AuthServiceProtocol {
         // 初期化時は現在のセッションをチェック
         Task {
             let _ = await checkCurrentUser()
+            isCheckingSession = false
         }
     }
 
