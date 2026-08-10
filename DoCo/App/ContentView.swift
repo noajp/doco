@@ -12,13 +12,11 @@ struct ContentView: View {
                 launchSplash
             } else if authManager.isAuthenticated {
                 if termsService.isChecking {
-                    // Loading state while checking terms
-                    ZStack {
-                        MinimalDesign.Colors.background
-                            .ignoresSafeArea()
-                        ProgressView()
-                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                    }
+                    // 規約チェック中もスプラッシュを出し続ける。以前はここで
+                    // スピナー画面に切り替わり、起動時に「回るアイコンがチラッと
+                    // 見える」原因になっていた（スプラッシュ→スピナー→マップの
+                    // 3段階を、スプラッシュ→マップの2段階にする）
+                    launchSplash
                 } else if termsService.hasAcceptedCurrentTerms {
                     MainTabView()
                 } else {
