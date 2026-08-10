@@ -21,7 +21,8 @@ struct PostPin: View {
     @Environment(\.colorScheme) private var colorScheme
 
     // システム外観に追従したカード配色（ダーク=黒地に白文字 / ライト=白地に黒文字）
-    private var bubbleFill: Color { colorScheme == .dark ? Color.black.opacity(0.88) : Color.white.opacity(0.95) }
+    // 透け感ゼロの完全不透明。ダークは真っ黒ではなくアプリ背景と同じ #121212
+    private var bubbleFill: Color { colorScheme == .dark ? MinimalDesign.Colors.background : Color.white }
     private var bubbleStroke: Color { colorScheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12) }
     private var textPrimary: Color { colorScheme == .dark ? .white : .black }
     private var textSecondary: Color { colorScheme == .dark ? Color.white.opacity(0.5) : Color.black.opacity(0.5) }
@@ -352,10 +353,11 @@ struct PostPin: View {
 
             // MARK: - Text Content (After header)
             if !post.text.isEmpty {
-                let verticalPadding: CGFloat = post.isAnonymous ? 4 : 2
+                // 上下対称のパディングで本文をバブルの垂直中央に置く
+                // （旧: 上2〜4/下8の非対称で、テキスト投稿が少し上に寄って見えた）
                 captionText(post.text)
-                    .padding(.top, hasImage ? 2 : verticalPadding)
-                    .padding(.bottom, 8)   // 本文下の余白（cardHeight 計算の bottomPadding と一致）
+                    .padding(.top, hasImage ? 2 : 8)
+                    .padding(.bottom, 8)
             }
 
             }  // Close VStack

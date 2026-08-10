@@ -47,11 +47,12 @@ struct CreatePostView: View {
 
     // システム外観に追従したカード配色（ダーク=黒地に白文字 / ライト=白地に黒文字）
     @Environment(\.colorScheme) private var colorScheme
-    private var cardFill: Color { colorScheme == .dark ? Color.black.opacity(0.88) : Color.white.opacity(0.95) }
+    // 透け感ゼロの完全不透明。ダークはアプリ背景と同じ #121212
+    private var cardFill: Color { colorScheme == .dark ? MinimalDesign.Colors.background : Color.white }
     private var cardStroke: Color { colorScheme == .dark ? Color.white.opacity(0.3) : Color.black.opacity(0.12) }
     private var textPrimary: Color { colorScheme == .dark ? .white : .black }
     private var textSecondary: Color { colorScheme == .dark ? Color.white.opacity(0.5) : Color.black.opacity(0.5) }
-    private var actionButtonFill: Color { colorScheme == .dark ? Color.white.opacity(0.95) : Color.black.opacity(0.85) }
+    private var actionButtonFill: Color { colorScheme == .dark ? Color.white : MinimalDesign.Colors.background }
     private var actionButtonIcon: Color { colorScheme == .dark ? Color.black.opacity(0.85) : .white }
 
 
