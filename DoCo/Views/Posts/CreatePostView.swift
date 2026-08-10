@@ -120,7 +120,7 @@ struct CreatePostView: View {
                                 .rotationEffect(.degrees(180))
                                 .offset(y: -1) // Slight overlap to hide seam
                     }
-                    .shadow(radius: 10)
+                    .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 2)
                     // 通常時は画面の中央やや下。キーボード表示中は上端を画面上部から
                     // 60ptに固定する（中央基準のままだとキーボードで基準領域が縮み、
                     // カード上端＝POSTボタンがステータスバーに張り付いて押せなくなる）
@@ -342,7 +342,7 @@ struct CreatePostView: View {
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
         }
-        .shadow(color: Color.black.opacity(0.10), radius: 2, x: 0, y: 1)
+        .shadow(color: Color.black.opacity(0.10), radius: 1, x: 0, y: 1)
         .accessibilityLabel(Text("投稿を閉じる"))
     }
 
@@ -375,7 +375,7 @@ struct CreatePostView: View {
     private var simpleWhiteBackground: some View {
         Capsule()
             .fill(actionButtonFill)
-            .shadow(color: .black.opacity(0.10), radius: 2, x: 0, y: 1)
+            .shadow(color: .black.opacity(0.10), radius: 1, x: 0, y: 1)
     }
 
     // MARK: - Circular Progress Counter
@@ -600,7 +600,7 @@ struct CreatePostView: View {
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
         }
-        .shadow(color: Color.black.opacity(0.10), radius: 2, x: 0, y: 1)
+        .shadow(color: Color.black.opacity(0.10), radius: 1, x: 0, y: 1)
     }
 
     private var locationActionButton: some View {
@@ -613,7 +613,7 @@ struct CreatePostView: View {
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
         }
-        .shadow(color: Color.black.opacity(0.10), radius: 2, x: 0, y: 1)
+        .shadow(color: Color.black.opacity(0.10), radius: 1, x: 0, y: 1)
     }
 
     private var cameraActionButton: some View {
@@ -626,7 +626,7 @@ struct CreatePostView: View {
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
         }
-        .shadow(color: Color.black.opacity(0.10), radius: 2, x: 0, y: 1)
+        .shadow(color: Color.black.opacity(0.10), radius: 1, x: 0, y: 1)
     }
 
     private var privacyDescriptionLabel: some View {
@@ -694,7 +694,7 @@ struct CreatePostView: View {
     private var glassCircleBackground: some View {
         Circle()
             .fill(actionButtonFill)
-            .shadow(color: .black.opacity(0.10), radius: 2, x: 0, y: 1)
+            .shadow(color: .black.opacity(0.10), radius: 1, x: 0, y: 1)
     }
 
     private var circleBackgroundGradient: LinearGradient {
@@ -769,7 +769,7 @@ struct CreatePostView: View {
         .background(.white)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
         .overlay(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20).stroke(.black.opacity(0.1), lineWidth: 1))
-        .shadow(radius: 10)
+        .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 2)
         .edgesIgnoringSafeArea(.bottom)
     }
 
