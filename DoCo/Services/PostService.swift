@@ -276,6 +276,9 @@ class PostService: ObservableObject {
                 .lte("latitude", value: maxLat)
                 .gte("longitude", value: minLng)
                 .lte("longitude", value: maxLng)
+                // マップは失効前の投稿のみ。失効行は削除されず残る（プロフィール
+                // 表示用）ため、サーバー側で絞らないと転送量が増え続ける
+                .gt("expires_at", value: ISO8601DateFormatter().string(from: Date()))
                 .order("created_at", ascending: false)
                 .limit(limit)
                 .execute()
@@ -393,6 +396,8 @@ class PostService: ObservableObject {
                 let response = try await supabaseClient
                     .from("posts_feed")
                     .select(selectColumns)
+                    // マップ用フィードは失効前のみ（失効行はプロフィール専用）
+                    .gt("expires_at", value: ISO8601DateFormatter().string(from: Date()))
                     .order("created_at", ascending: false)
                     .limit(limit)
                     .execute()
