@@ -45,6 +45,16 @@ struct CreatePostView: View {
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
 
+    // システム外観に追従したカード配色（ダーク=黒地に白文字 / ライト=白地に黒文字）
+    @Environment(\.colorScheme) private var colorScheme
+    private var cardFill: Color { colorScheme == .dark ? Color.black.opacity(0.88) : Color.white.opacity(0.95) }
+    private var cardStroke: Color { colorScheme == .dark ? Color.white.opacity(0.3) : Color.black.opacity(0.12) }
+    private var textPrimary: Color { colorScheme == .dark ? .white : .black }
+    private var textSecondary: Color { colorScheme == .dark ? Color.white.opacity(0.5) : Color.black.opacity(0.5) }
+    private var actionButtonFill: Color { colorScheme == .dark ? Color.white.opacity(0.95) : Color.black.opacity(0.85) }
+    private var actionButtonIcon: Color { colorScheme == .dark ? Color.black.opacity(0.85) : .white }
+
+
     /// カードの幅。縦写真のときはカード全体を小さくする（幅360のままだと
     /// 実比率表示でカードが縦590ptになりiPhoneで画面からはみ出し、プレビュー
     /// だけ縮めると左右の余白が目立つため、カードごとミニ版にする）
@@ -87,29 +97,30 @@ struct CreatePostView: View {
             GeometryReader { geometry in
                 ZStack {
                     // Popup content with speech bubble design
-                    GlassEffectContainer {
-                        VStack(spacing: 0) {
+                    VStack(spacing: 0) {
                             // Main card with rounded corners
                             VStack(spacing: 0) {
                                 postCreationView
                             }
                             .frame(width: cardDisplayWidth, height: cardDisplayHeight)
-                            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 10))
+                            // パフォーマンス検証: ガラス→単色背景（ピンと同様）
+                            .background(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(cardFill)
+                            )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10)
-                                    .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                    .stroke(cardStroke, lineWidth: 1)
                             )
 
                             // Simple triangle tail below card
                             Triangle()
-                                .fill(Color.clear)
+                                .fill(cardFill)
                                 .frame(width: 50, height: 25)
-                                .glassEffect(.clear, in: Triangle())
                                 .rotationEffect(.degrees(180))
                                 .offset(y: -1) // Slight overlap to hide seam
-                        }
                     }
-                    .shadow(radius: 10)
+                    .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 2)
                     // 通常時は画面の中央やや下。キーボード表示中は上端を画面上部から
                     // 60ptに固定する（中央基準のままだとキーボードで基準領域が縮み、
                     // カード上端＝POSTボタンがステータスバーに張り付いて押せなくなる）
@@ -325,13 +336,13 @@ struct CreatePostView: View {
         }) {
             Image(systemName: "xmark")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.black.opacity(0.85))
+                .foregroundColor(actionButtonIcon)
                 .frame(width: 34, height: 34)
                 .background(glassCircleBackground)
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
         }
-        .shadow(color: Color.black.opacity(0.22), radius: 6, x: 0, y: 4)
+        .shadow(color: Color.black.opacity(0.10), radius: 1, x: 0, y: 1)
         .accessibilityLabel(Text("投稿を閉じる"))
     }
 
@@ -352,7 +363,7 @@ struct CreatePostView: View {
         }) {
             Text("POST")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundColor(.black)
+                .foregroundColor(actionButtonIcon)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 8)
         }
@@ -363,8 +374,8 @@ struct CreatePostView: View {
 
     private var simpleWhiteBackground: some View {
         Capsule()
-            .fill(.white.opacity(0.95))
-            .shadow(color: .black.opacity(0.15), radius: 3, x: 0, y: 2)
+            .fill(actionButtonFill)
+            .shadow(color: .black.opacity(0.10), radius: 1, x: 0, y: 1)
     }
 
     // MARK: - Circular Progress Counter
@@ -376,7 +387,7 @@ struct CreatePostView: View {
         return ZStack {
             // 背景の円
             Circle()
-                .stroke(Color.white.opacity(0.3), lineWidth: 2.5)
+                .stroke(textSecondary.opacity(0.6), lineWidth: 2.5)
 
             // プログレスリング
             Circle()
@@ -384,7 +395,7 @@ struct CreatePostView: View {
                 .stroke(
                     isOverLimit ? Color.red :
                     isNearLimit ? Color.orange :
-                    Color.white.opacity(0.9),
+                    textPrimary.opacity(0.9),
                     style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
@@ -434,7 +445,7 @@ struct CreatePostView: View {
                         if viewModel.postText.isEmpty {
                             Text("What's happening?")
                                 .font(.system(size: 16))
-                                .foregroundColor(.white.opacity(0.5))
+                                .foregroundColor(textSecondary)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 8)
                         }
@@ -463,7 +474,7 @@ struct CreatePostView: View {
                             }
                         ))
                         .font(.system(size: 16))
-                        .foregroundColor(viewModel.weightedCharacterCount > 60 ? .red : .white)
+                        .foregroundColor(viewModel.weightedCharacterCount > 60 ? .red : textPrimary)
                         .scrollContentBackground(.hidden)
                         .background(Color.clear)
                         .focused($isTextEditorFocused)
@@ -476,7 +487,7 @@ struct CreatePostView: View {
                     if viewModel.postText.isEmpty {
                         Text("What's happening?")
                             .font(.system(size: 18))
-                            .foregroundColor(.white.opacity(0.5))
+                            .foregroundColor(textSecondary)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 8)
                     }
@@ -505,7 +516,7 @@ struct CreatePostView: View {
                         }
                     ))
                     .font(.system(size: 18))
-                    .foregroundColor(viewModel.weightedCharacterCount > 60 ? .red : .white)
+                    .foregroundColor(viewModel.weightedCharacterCount > 60 ? .red : textPrimary)
                     .scrollContentBackground(.hidden)
                     .background(Color.clear)
                     .focused($isTextEditorFocused)
@@ -532,12 +543,12 @@ struct CreatePostView: View {
                 } else if let locationName = viewModel.currentLocationName {
                     Text(locationName)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.white.opacity(0.85))
+                        .foregroundColor(textPrimary.opacity(0.85))
                         .lineLimit(1)
                 } else {
                     Text("Location not set")
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(textSecondary)
                 }
 
                 Spacer()
@@ -581,7 +592,7 @@ struct CreatePostView: View {
         }) {
             Image(systemName: "chevron.right")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.black.opacity(0.85))
+                .foregroundColor(actionButtonIcon)
                 .rotationEffect(.degrees(viewModel.showPrivacyDropdown ? 90 : 0))
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.showPrivacyDropdown)
                 .frame(width: 34, height: 34)
@@ -589,33 +600,33 @@ struct CreatePostView: View {
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
         }
-        .shadow(color: Color.black.opacity(0.18), radius: 5, x: 0, y: 3)
+        .shadow(color: Color.black.opacity(0.10), radius: 1, x: 0, y: 1)
     }
 
     private var locationActionButton: some View {
         Button(action: handleLocationButton) {
             Image(systemName: viewModel.postLocation != nil ? "location.fill" : "location")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.black.opacity(0.85))
+                .foregroundColor(actionButtonIcon)
                 .frame(width: 34, height: 34)
                 .background(glassCircleBackground)
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
         }
-        .shadow(color: Color.black.opacity(0.18), radius: 5, x: 0, y: 3)
+        .shadow(color: Color.black.opacity(0.10), radius: 1, x: 0, y: 1)
     }
 
     private var cameraActionButton: some View {
         Button(action: handleCameraButton) {
             Image(systemName: "camera.fill")
                 .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.black.opacity(0.85))
+                .foregroundColor(actionButtonIcon)
                 .frame(width: 34, height: 34)
                 .background(glassCircleBackground)
                 .clipShape(Circle())
                 .overlay(circleStrokeOverlay)
         }
-        .shadow(color: Color.black.opacity(0.18), radius: 5, x: 0, y: 3)
+        .shadow(color: Color.black.opacity(0.10), radius: 1, x: 0, y: 1)
     }
 
     private var privacyDescriptionLabel: some View {
@@ -623,7 +634,7 @@ struct CreatePostView: View {
             viewModel.selectedPrivacyType == .publicPost ? "Public" : "Anonymous"
         )
         .font(.system(size: 13, weight: .medium))
-        .foregroundColor(.white.opacity(0.85))
+        .foregroundColor(textPrimary.opacity(0.85))
         .padding(.vertical, 7)
         .padding(.horizontal, 14)
         .background(
@@ -682,8 +693,8 @@ struct CreatePostView: View {
 
     private var glassCircleBackground: some View {
         Circle()
-            .fill(.white.opacity(0.95))
-            .shadow(color: .black.opacity(0.15), radius: 3, x: 0, y: 2)
+            .fill(actionButtonFill)
+            .shadow(color: .black.opacity(0.10), radius: 1, x: 0, y: 1)
     }
 
     private var circleBackgroundGradient: LinearGradient {
@@ -713,9 +724,8 @@ struct CreatePostView: View {
     // MARK: - Speech Bubble Tail
     private var speechBubbleTail: some View {
         Triangle()
-            .fill(Color.clear)
+            .fill(cardFill)
             .frame(width: 20, height: 15)
-            .glassEffect(.clear, in: Triangle())
             .rotationEffect(.degrees(180))
             .offset(y: 15)
     }
@@ -759,7 +769,7 @@ struct CreatePostView: View {
         .background(.white)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
         .overlay(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20).stroke(.black.opacity(0.1), lineWidth: 1))
-        .shadow(radius: 10)
+        .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 2)
         .edgesIgnoringSafeArea(.bottom)
     }
 

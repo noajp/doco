@@ -18,6 +18,14 @@ import UIKit
 //###########################################################################
 
 struct PostPin: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    // システム外観に追従したカード配色（ダーク=黒地に白文字 / ライト=白地に黒文字）
+    private var bubbleFill: Color { colorScheme == .dark ? Color.black.opacity(0.88) : Color.white.opacity(0.95) }
+    private var bubbleStroke: Color { colorScheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12) }
+    private var textPrimary: Color { colorScheme == .dark ? .white : .black }
+    private var textSecondary: Color { colorScheme == .dark ? Color.white.opacity(0.5) : Color.black.opacity(0.5) }
+
     private let customBlack = Color.black
     private let iconExtraOffset: CGFloat = 8
     private let bottomPadding: CGFloat = 0
@@ -157,7 +165,7 @@ struct PostPin: View {
     private func captionText(_ text: String, fontSize: CGFloat = 9) -> some View {
         Text(text)
             .font(.system(size: fontSize, weight: .bold))
-            .foregroundColor(.white)
+            .foregroundColor(textPrimary)
             .multilineTextAlignment(.leading)
             .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
@@ -170,8 +178,7 @@ struct PostPin: View {
         let hasImage = PostPinUtilities.hasImageContent(post)
         let isPhotoOnly = PostPinUtilities.isPhotoOnly(post)
 
-        GlassEffectContainer {
-            ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .topTrailing) {
                 // Main content
                 VStack(alignment: .leading, spacing: 2) {
                 // MARK: - Content Area (Photo and/or Text)
@@ -204,7 +211,7 @@ struct PostPin: View {
                         .frame(width: imageWidth, height: imageHeight)
                         .overlay(
                             Image(systemName: "photo")
-                                .foregroundColor(.white.opacity(0.5))
+                                .foregroundColor(textSecondary)
                                 .font(.system(size: 30))
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -235,7 +242,7 @@ struct PostPin: View {
                             .frame(width: imageWidth, height: imageHeight)
                             .overlay(
                                 Image(systemName: "photo.badge.exclamationmark")
-                                    .foregroundColor(.white.opacity(0.6))
+                                    .foregroundColor(textSecondary)
                                     .font(.system(size: 24))
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -267,7 +274,7 @@ struct PostPin: View {
                                 if post.isAnonymous {
                                     Image(systemName: "message.fill")
                                         .font(.system(size: 9, weight: .semibold))
-                                        .foregroundColor(.white)
+                                        .foregroundColor(textPrimary)
                                 } else if let avatarUrl = post.authorAvatarUrl,
                                    let url = URL(string: avatarUrl) {
                                     AsyncImage(url: url) { phase in
@@ -281,7 +288,7 @@ struct PostPin: View {
                                         case .failure:
                                             Text(post.authorName.prefix(1).uppercased())
                                                 .font(.system(size: 10, weight: .bold))
-                                                .foregroundColor(.white)
+                                                .foregroundColor(textPrimary)
                                         case .empty:
                                             ProgressView()
                                                 .progressViewStyle(CircularProgressViewStyle(tint: .white))
@@ -289,7 +296,7 @@ struct PostPin: View {
                                         @unknown default:
                                             Text(post.authorName.prefix(1).uppercased())
                                                 .font(.system(size: 10, weight: .bold))
-                                                .foregroundColor(.white)
+                                                .foregroundColor(textPrimary)
                                         }
                                     }
                                     .frame(width: 24, height: 24)
@@ -297,7 +304,7 @@ struct PostPin: View {
                                 } else {
                                     Text(post.authorName.prefix(1).uppercased())
                                         .font(.system(size: 10, weight: .bold))
-                                        .foregroundColor(.white)
+                                        .foregroundColor(textPrimary)
                                 }
                             }
                         )
@@ -309,13 +316,13 @@ struct PostPin: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(post.authorName)
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(.white)
+                            .foregroundColor(textPrimary)
                             .lineLimit(1)
                             .truncationMode(.tail)
                         if let userid = post.authorUserId, !userid.isEmpty {
                             Text("@\(userid)")
                                 .font(.system(size: 8))
-                                .foregroundColor(.white.opacity(0.5))
+                                .foregroundColor(textSecondary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
@@ -332,7 +339,7 @@ struct PostPin: View {
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(textPrimary)
                             .frame(width: 24, height: 24)
                             .contentShape(Rectangle())
                     }
@@ -359,10 +366,17 @@ struct PostPin: View {
             // 下の12ptは吹き出しの三角（tailHeight）の描画領域。
             .frame(width: cardWidth, alignment: .top)
             .padding(.bottom, bottomPadding + 12)
-            // Apply transparent Liquid Glass effect with speech bubble
-            .glassEffect(.clear, in: PostCardBubbleShape(cornerRadius: cardCornerRadius, tailWidth: 25, tailHeight: 12))
+            // パフォーマンス検証: Liquid Glass はピン1枚ごとに背景サンプリングが
+            // 走り、密集地帯でGPU負荷→発熱の原因になったため単色背景に変更
+            .background(
+                PostCardBubbleShape(cornerRadius: cardCornerRadius, tailWidth: 25, tailHeight: 12)
+                    .fill(bubbleFill)
+            )
+            .overlay(
+                PostCardBubbleShape(cornerRadius: cardCornerRadius, tailWidth: 25, tailHeight: 12)
+                    .stroke(bubbleStroke, lineWidth: 1)
+            )
         }  // Close ZStack
-        }  // Close GlassEffectContainer
         .contextMenu {
             if let currentId = authManager.currentUser?.id,
                post.authorId.lowercased() == currentId.lowercased() {
