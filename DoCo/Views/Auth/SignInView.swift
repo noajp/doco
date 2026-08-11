@@ -15,9 +15,12 @@ struct SignInView: View {
     // Raw nonce for the current Apple Sign-In request.
     // Generated when the request is created and consumed when exchanging the id token.
     @State private var currentNonce: String? = nil
-    // Set when an Apple-authenticated user has no profile yet, so the sign-up
-    // flow can resume at the profile-setup step instead of showing an error.
-    @State private var pendingSignUpSession: Session? = nil
+    // サインインしたApple IDにアカウントが無かった場合にtrue。サインアップ
+    // フローの先頭に「アカウントがありません」案内ステップを挟む
+    @State private var signUpShowsNotice = false
+    // サインアップフローの提示ごとに変えるID。SwiftUIが前回の画面状態
+    // （進行中のステップ等）を使い回して表示が壊れるのを防ぐ
+    @State private var signUpFlowID = UUID()
 
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var authManager: AuthManager
@@ -80,6 +83,8 @@ struct SignInView: View {
                             .foregroundColor(.white.opacity(0.6))
 
                         Button(action: {
+                            signUpShowsNotice = false
+                            signUpFlowID = UUID()
                             showSignUp = true
                         }) {
                             Text("Sign Up")
@@ -103,9 +108,10 @@ struct SignInView: View {
             }
         }
         .fullScreenCover(isPresented: $showSignUp, onDismiss: {
-            pendingSignUpSession = nil
+            signUpShowsNotice = false
         }) {
-            SignUpFlowView(initialSession: pendingSignUpSession)
+            SignUpFlowView(showNoAccountNotice: signUpShowsNotice)
+                .id(signUpFlowID)
                 .environmentObject(authManager)
         }
     }
@@ -172,9 +178,12 @@ struct SignInView: View {
                     // onChangeでdismiss()が呼ばれるのを待つ
                 } else {
                     // Apple認証は成功したがプロフィール未作成（＝新規ユーザー）。
-                    // エラー表示せず、セッションを保持したままプロフィール設定へ誘導する。
-                    SecureLogger.shared.info("No profile yet - routing to profile setup")
-                    pendingSignUpSession = session
+                    // 中途半端なセッションは破棄し、「アカウントがありません→
+                    // Apple認証→プロフィール作成」の自然な順のサインアップへ誘導する
+                    SecureLogger.shared.info("No profile yet - routing to sign-up with notice")
+                    try? await supabase.auth.signOut()
+                    signUpShowsNotice = true
+                    signUpFlowID = UUID()
                     showSignUp = true
                 }
             } catch {

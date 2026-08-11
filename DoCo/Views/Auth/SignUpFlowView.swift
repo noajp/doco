@@ -19,20 +19,20 @@ struct SignUpFlowView: View {
     @State private var errorMessage = ""
 
     private let customBlack = MinimalDesign.Colors.background
-    /// True when the user arrived here by signing in with an Apple ID that has
-    /// no account yet. Adds an explanatory "no account found" step so they are
-    /// not dropped into profile setup without context.
-    private let fromSignIn: Bool
-    private var totalSteps: Int { fromSignIn ? 3 : 2 }
+    /// サインインで「アカウント未登録のApple ID」だった場合にtrue。
+    /// 最初に「アカウントがありません、作りましょう」の案内ステップを挟んでから
+    /// 通常のサインアップ（Apple認証→プロフィール作成）へ進む。
+    /// 順番を「案内→認証→作成」にするのは、認証後に"No Account Found"が出る
+    /// 逆順だと文脈が意味不明になるため（実機フィードバック）。
+    private let showNoAccountNotice: Bool
+    private var totalSteps: Int { showNoAccountNotice ? 3 : 2 }
+    /// Apple認証ステップの番号（案内ありなら2、通常は1）
+    private var authStep: Int { showNoAccountNotice ? 2 : 1 }
 
-    /// - Parameter initialSession: when provided, the user has already
-    ///   authenticated with Apple but has no profile yet, so the flow starts
-    ///   at the no-account notice step (step 2 of 3; step 1 = the completed
-    ///   Apple authentication).
-    init(initialSession: Session? = nil) {
-        fromSignIn = initialSession != nil
-        _currentStep = State(initialValue: initialSession != nil ? 2 : 1)
-        _session = State(initialValue: initialSession)
+    init(showNoAccountNotice: Bool = false) {
+        self.showNoAccountNotice = showNoAccountNotice
+        _currentStep = State(initialValue: 1)
+        _session = State(initialValue: nil)
     }
 
     var body: some View {
@@ -61,27 +61,27 @@ struct SignUpFlowView: View {
                 .padding(.top, 60)
 
                 // Content based on current step.
-                // Normal sign-up:      1 = Apple auth, 2 = profile setup
-                // From sign-in (no account): 1 = Apple auth (done), 2 = notice, 3 = profile setup
-                if currentStep == 1 {
+                // Normal sign-up:            1 = Apple auth, 2 = profile setup
+                // From sign-in (no account): 1 = notice, 2 = Apple auth, 3 = profile setup
+                if showNoAccountNotice && currentStep == 1 {
+                    NoAccountNoticeView(
+                        onContinue: {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                currentStep = 2
+                            }
+                        }
+                    )
+                } else if currentStep == authStep {
                     SignUpStep1View(
                         onSuccess: { newSession in
                             session = newSession
                             withAnimation(.easeInOut(duration: 0.3)) {
-                                currentStep = 2
+                                currentStep = authStep + 1
                             }
                         },
                         onError: { message in
                             errorMessage = message
                             showError = true
-                        }
-                    )
-                } else if fromSignIn && currentStep == 2 {
-                    NoAccountNoticeView(
-                        onContinue: {
-                            withAnimation(.easeInOut(duration: 0.3)) {
-                                currentStep = 3
-                            }
                         }
                     )
                 } else if let session = session {
