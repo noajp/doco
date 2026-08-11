@@ -19,20 +19,18 @@ struct SignUpFlowView: View {
     @State private var errorMessage = ""
 
     private let customBlack = MinimalDesign.Colors.background
-    /// サインインで「アカウント未登録のApple ID」だった場合にtrue。
-    /// 最初に「アカウントがありません、作りましょう」の案内ステップを挟んでから
-    /// 通常のサインアップ（Apple認証→プロフィール作成）へ進む。
-    /// 順番を「案内→認証→作成」にするのは、認証後に"No Account Found"が出る
-    /// 逆順だと文脈が意味不明になるため（実機フィードバック）。
-    private let showNoAccountNotice: Bool
-    private var totalSteps: Int { showNoAccountNotice ? 3 : 2 }
-    /// Apple認証ステップの番号（案内ありなら2、通常は1）
-    private var authStep: Int { showNoAccountNotice ? 2 : 1 }
+    /// サインインで「アカウント未登録のApple ID」だった場合、その認証済み
+    /// セッションを引き継ぐ。フローは「案内→プロフィール作成」の2ステップになり、
+    /// Apple認証は再度行わない（認証はサインイン時の1回で完結させる。
+    /// アカウント有無の判定にはApple認証が必須なため、案内を認証より前に
+    /// 出すことは技術的に不可能 — その代わり二度目の認証を無くした）。
+    private let noAccountSession: Session?
+    private let totalSteps = 2
 
-    init(showNoAccountNotice: Bool = false) {
-        self.showNoAccountNotice = showNoAccountNotice
+    init(noAccountSession: Session? = nil) {
+        self.noAccountSession = noAccountSession
         _currentStep = State(initialValue: 1)
-        _session = State(initialValue: nil)
+        _session = State(initialValue: noAccountSession)
     }
 
     var body: some View {
@@ -62,8 +60,8 @@ struct SignUpFlowView: View {
 
                 // Content based on current step.
                 // Normal sign-up:            1 = Apple auth, 2 = profile setup
-                // From sign-in (no account): 1 = notice, 2 = Apple auth, 3 = profile setup
-                if showNoAccountNotice && currentStep == 1 {
+                // From sign-in (no account): 1 = notice（認証はサインイン時に完了済み）, 2 = profile setup
+                if noAccountSession != nil && currentStep == 1 {
                     NoAccountNoticeView(
                         onContinue: {
                             withAnimation(.easeInOut(duration: 0.3)) {
@@ -71,12 +69,12 @@ struct SignUpFlowView: View {
                             }
                         }
                     )
-                } else if currentStep == authStep {
+                } else if noAccountSession == nil && currentStep == 1 {
                     SignUpStep1View(
                         onSuccess: { newSession in
                             session = newSession
                             withAnimation(.easeInOut(duration: 0.3)) {
-                                currentStep = authStep + 1
+                                currentStep = 2
                             }
                         },
                         onError: { message in
@@ -143,7 +141,7 @@ struct NoAccountNoticeView: View {
                     .font(.system(size: 24, weight: .bold))
                     .foregroundColor(.white)
 
-                Text("This Apple ID doesn't have a DoCo account yet.\nLet's create one — it only takes a minute.")
+                Text("This Apple ID doesn't have a DoCo account yet.\nYou're already verified — just set up your profile to finish.")
                     .font(.system(size: 15))
                     .foregroundColor(.white.opacity(0.7))
                     .multilineTextAlignment(.center)
@@ -154,7 +152,7 @@ struct NoAccountNoticeView: View {
             Spacer()
 
             Button(action: onContinue) {
-                Text("Continue to Sign Up")
+                Text("Create My Account")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(.black)
                     .frame(maxWidth: .infinity)
