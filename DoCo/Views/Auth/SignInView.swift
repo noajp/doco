@@ -11,20 +11,25 @@ import Supabase
 struct SignInView: View {
     @State private var showError = false
     @State private var errorMessage = ""
-    @State private var showSignUp = false
+    /// サインアップフローの提示内容。item方式のfullScreenCoverで使うことで、
+    /// 「どのモードで開くか」を提示と同時に確定させる。isPresented方式だと
+    /// 開く瞬間に古い状態で1フレーム描画され、案内画面の前に通常サインアップ
+    /// 画面がチラ見えする（実機で確認された不具合）
+    struct SignUpPresentation: Identifiable {
+        let id = UUID()
+        let noAccountSession: Session?
+    }
+    @State private var signUpPresentation: SignUpPresentation? = nil
     // Raw nonce for the current Apple Sign-In request.
     // Generated when the request is created and consumed when exchanging the id token.
     @State private var currentNonce: String? = nil
-    // サインインしたApple IDにアカウントが無かった場合、その認証済みセッション。
-    // サインアップフローへ引き継ぎ、「案内→プロフィール作成」の2ステップで
-    // 完結させる（Apple認証はサインイン時の1回のみ）
-    @State private var noAccountSession: Session? = nil
-    // サインアップフローの提示ごとに変えるID。SwiftUIが前回の画面状態
-    // （進行中のステップ等）を使い回して表示が壊れるのを防ぐ
-    @State private var signUpFlowID = UUID()
 
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var authManager: AuthManager
+
+    /// Apple認証完了後のサーバー処理中（セッション作成・プロフィール確認）。
+    /// スピナーを出さないと認証後の数秒間フリーズしたように見える
+    @State private var isProcessing = false
 
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
@@ -84,9 +89,7 @@ struct SignInView: View {
                             .foregroundColor(.white.opacity(0.6))
 
                         Button(action: {
-                            noAccountSession = nil
-                            signUpFlowID = UUID()
-                            showSignUp = true
+                            signUpPresentation = SignUpPresentation(noAccountSession: nil)
                         }) {
                             Text("Sign Up")
                                 .font(.system(size: 14, weight: .semibold))
@@ -96,6 +99,16 @@ struct SignInView: View {
                 }
                 .padding(.horizontal, 32)
                 .padding(.bottom, 60)
+            }
+        }
+        .overlay {
+            if isProcessing {
+                ZStack {
+                    Color.black.opacity(0.5).ignoresSafeArea()
+                    ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                        .scaleEffect(1.4)
+                }
             }
         }
         .alert("Error", isPresented: $showError) {
@@ -108,11 +121,8 @@ struct SignInView: View {
                 dismiss()
             }
         }
-        .fullScreenCover(isPresented: $showSignUp, onDismiss: {
-            noAccountSession = nil
-        }) {
-            SignUpFlowView(noAccountSession: noAccountSession)
-                .id(signUpFlowID)
+        .fullScreenCover(item: $signUpPresentation) { presentation in
+            SignUpFlowView(noAccountSession: presentation.noAccountSession)
                 .environmentObject(authManager)
         }
     }
@@ -146,6 +156,8 @@ struct SignInView: View {
             }
             // Invalidate the nonce so it cannot be reused by a later callback.
             currentNonce = nil
+            isProcessing = true
+            defer { isProcessing = false }
 
             do {
                 // Supabaseに認証情報を送信
@@ -161,9 +173,12 @@ struct SignInView: View {
 
                 // Link the Apple authorizationCode so the tokens can be revoked when
                 // the account is deleted (App Store requirement). Best-effort.
+                // トークン紐づけはベストエフォート（失敗しても致命ではない）なので
+                // バックグラウンドで実行。ここでawaitするとEdge Functionのコールド
+                // スタートで数秒画面が止まって見える（実機フィードバック）
                 if let codeData = appleIDCredential.authorizationCode,
                    let code = String(data: codeData, encoding: .utf8) {
-                    await authManager.linkAppleCredential(authorizationCode: code)
+                    Task { await authManager.linkAppleCredential(authorizationCode: code) }
                 }
 
                 // プロフィールが存在するかチェック
@@ -182,9 +197,7 @@ struct SignInView: View {
                     // 認証済みセッションを引き継ぎ、「アカウントがありません」の
                     // 案内→プロフィール作成へ誘導する（再認証はさせない）
                     SecureLogger.shared.info("No profile yet - routing to sign-up with notice")
-                    noAccountSession = session
-                    signUpFlowID = UUID()
-                    showSignUp = true
+                    signUpPresentation = SignUpPresentation(noAccountSession: session)
                 }
             } catch {
                 SecureLogger.shared.error("Apple Sign In failed: \(error.localizedDescription)")
