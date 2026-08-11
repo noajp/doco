@@ -15,9 +15,10 @@ struct SignInView: View {
     // Raw nonce for the current Apple Sign-In request.
     // Generated when the request is created and consumed when exchanging the id token.
     @State private var currentNonce: String? = nil
-    // サインインしたApple IDにアカウントが無かった場合にtrue。サインアップ
-    // フローの先頭に「アカウントがありません」案内ステップを挟む
-    @State private var signUpShowsNotice = false
+    // サインインしたApple IDにアカウントが無かった場合、その認証済みセッション。
+    // サインアップフローへ引き継ぎ、「案内→プロフィール作成」の2ステップで
+    // 完結させる（Apple認証はサインイン時の1回のみ）
+    @State private var noAccountSession: Session? = nil
     // サインアップフローの提示ごとに変えるID。SwiftUIが前回の画面状態
     // （進行中のステップ等）を使い回して表示が壊れるのを防ぐ
     @State private var signUpFlowID = UUID()
@@ -83,7 +84,7 @@ struct SignInView: View {
                             .foregroundColor(.white.opacity(0.6))
 
                         Button(action: {
-                            signUpShowsNotice = false
+                            noAccountSession = nil
                             signUpFlowID = UUID()
                             showSignUp = true
                         }) {
@@ -108,9 +109,9 @@ struct SignInView: View {
             }
         }
         .fullScreenCover(isPresented: $showSignUp, onDismiss: {
-            signUpShowsNotice = false
+            noAccountSession = nil
         }) {
-            SignUpFlowView(showNoAccountNotice: signUpShowsNotice)
+            SignUpFlowView(noAccountSession: noAccountSession)
                 .id(signUpFlowID)
                 .environmentObject(authManager)
         }
@@ -178,11 +179,10 @@ struct SignInView: View {
                     // onChangeでdismiss()が呼ばれるのを待つ
                 } else {
                     // Apple認証は成功したがプロフィール未作成（＝新規ユーザー）。
-                    // 中途半端なセッションは破棄し、「アカウントがありません→
-                    // Apple認証→プロフィール作成」の自然な順のサインアップへ誘導する
+                    // 認証済みセッションを引き継ぎ、「アカウントがありません」の
+                    // 案内→プロフィール作成へ誘導する（再認証はさせない）
                     SecureLogger.shared.info("No profile yet - routing to sign-up with notice")
-                    try? await supabase.auth.signOut()
-                    signUpShowsNotice = true
+                    noAccountSession = session
                     signUpFlowID = UUID()
                     showSignUp = true
                 }
