@@ -169,6 +169,10 @@ struct NoAccountNoticeView: View {
 // MARK: - Step 1: Apple Authentication
 
 struct SignUpStep1View: View {
+    /// Apple認証完了後のサーバー処理中（セッション作成・プロフィール確認）。
+    /// これが無いと認証後の数秒間「画面が固まった」ように見える
+    @State private var isProcessing = false
+
     let onSuccess: (Session) -> Void
     let onError: (String) -> Void
 
@@ -227,6 +231,16 @@ struct SignUpStep1View: View {
             .padding(.horizontal, 32)
             .padding(.bottom, 60)
         }
+        .overlay {
+            if isProcessing {
+                ZStack {
+                    Color.black.opacity(0.5).ignoresSafeArea()
+                    ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                        .scaleEffect(1.4)
+                }
+            }
+        }
     }
 
     @MainActor
@@ -255,6 +269,8 @@ struct SignUpStep1View: View {
             }
             // Invalidate the nonce so it cannot be reused by a later callback.
             currentNonce = nil
+            isProcessing = true
+            defer { isProcessing = false }
 
             do {
                 let session = try await supabase.auth.signInWithIdToken(
@@ -278,9 +294,11 @@ struct SignUpStep1View: View {
                 } else {
                     // Link the Apple authorizationCode so the tokens can be revoked when
                     // the account is deleted (App Store requirement). Best-effort.
+                    // トークン紐づけはベストエフォートなのでバックグラウンドで実行
+                    // （awaitするとEdge Functionのコールドスタートで遷移が数秒止まる）
                     if let codeData = appleIDCredential.authorizationCode,
                        let code = String(data: codeData, encoding: .utf8) {
-                        await AuthManager.shared.linkAppleCredential(authorizationCode: code)
+                        Task { await AuthManager.shared.linkAppleCredential(authorizationCode: code) }
                     }
 
                     // 新規ユーザー → Step 2へ

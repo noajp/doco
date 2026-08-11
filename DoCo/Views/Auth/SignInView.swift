@@ -27,6 +27,10 @@ struct SignInView: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var authManager: AuthManager
 
+    /// Apple認証完了後のサーバー処理中（セッション作成・プロフィール確認）。
+    /// スピナーを出さないと認証後の数秒間フリーズしたように見える
+    @State private var isProcessing = false
+
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
 
@@ -97,6 +101,16 @@ struct SignInView: View {
                 .padding(.bottom, 60)
             }
         }
+        .overlay {
+            if isProcessing {
+                ZStack {
+                    Color.black.opacity(0.5).ignoresSafeArea()
+                    ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                        .scaleEffect(1.4)
+                }
+            }
+        }
         .alert("Error", isPresented: $showError) {
             Button("OK") {}
         } message: {
@@ -142,6 +156,8 @@ struct SignInView: View {
             }
             // Invalidate the nonce so it cannot be reused by a later callback.
             currentNonce = nil
+            isProcessing = true
+            defer { isProcessing = false }
 
             do {
                 // Supabaseに認証情報を送信
@@ -157,9 +173,12 @@ struct SignInView: View {
 
                 // Link the Apple authorizationCode so the tokens can be revoked when
                 // the account is deleted (App Store requirement). Best-effort.
+                // トークン紐づけはベストエフォート（失敗しても致命ではない）なので
+                // バックグラウンドで実行。ここでawaitするとEdge Functionのコールド
+                // スタートで数秒画面が止まって見える（実機フィードバック）
                 if let codeData = appleIDCredential.authorizationCode,
                    let code = String(data: codeData, encoding: .utf8) {
-                    await authManager.linkAppleCredential(authorizationCode: code)
+                    Task { await authManager.linkAppleCredential(authorizationCode: code) }
                 }
 
                 // プロフィールが存在するかチェック
