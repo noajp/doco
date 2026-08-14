@@ -101,7 +101,11 @@ struct MapContentView: View {
         switch displayMode {
         case .fullSize:
             // Full PostPin with all details
-            PostPin(post: post) {
+            PostPin(
+                post: post,
+                // フォロー中ユーザーの投稿は青枠で表示
+                isFriend: !post.isAnonymous && mapManager.followingIds.contains(post.authorId.lowercased())
+            ) {
                 // No popup action
             }
             .environmentObject(authManager)

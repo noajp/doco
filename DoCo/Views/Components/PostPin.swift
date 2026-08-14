@@ -23,7 +23,12 @@ struct PostPin: View {
     // システム外観に追従したカード配色（ダーク=黒地に白文字 / ライト=白地に黒文字）
     // 透け感ゼロの完全不透明。ダークは真っ黒ではなくアプリ背景と同じ #121212
     private var bubbleFill: Color { colorScheme == .dark ? MinimalDesign.Colors.background : Color.white }
-    private var bubbleStroke: Color { colorScheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12) }
+    /// フォロー中ユーザーの投稿は青い枠線で示す
+    private static let friendStroke = Color(red: 0.30, green: 0.60, blue: 1.0)
+    private var bubbleStroke: Color {
+        if isFriend { return Self.friendStroke }
+        return colorScheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12)
+    }
     private var textPrimary: Color { colorScheme == .dark ? .white : .black }
     private var textSecondary: Color { colorScheme == .dark ? Color.white.opacity(0.5) : Color.black.opacity(0.5) }
 
@@ -32,6 +37,8 @@ struct PostPin: View {
     private let bottomPadding: CGFloat = 0
     private let cardCornerRadius: CGFloat = 8
     let post: Post
+    /// 投稿者がフォロー中のユーザーか（吹き出しを青枠にする）
+    var isFriend: Bool = false
     let onTap: () -> Void
     @EnvironmentObject var authManager: AuthManager
     // Map annotation内は環境が伝播しない場所があるため、環境注入ではなく
@@ -44,7 +51,7 @@ struct PostPin: View {
     @State private var showingDeleteAlert = false
     @State private var showingReport = false
     @State private var showingPostOptions = false
-    private var borderWidth: CGFloat { 1.2 }
+    private var borderWidth: CGFloat { isFriend ? 1.6 : 1.2 }
 
     //###########################################################################
     // MARK: - Computed Properties
@@ -436,7 +443,7 @@ struct PostPin: View {
             )
             .overlay(
                 PostCardBubbleShape(cornerRadius: cardCornerRadius, tailWidth: 25, tailHeight: 12)
-                    .stroke(bubbleStroke, lineWidth: 1)
+                    .stroke(bubbleStroke, lineWidth: borderWidth)
             )
         }  // Close ZStack
         .contextMenu {

@@ -158,6 +158,8 @@ struct MainTabView: View {
             Task { await blockService.loadBlockedUsers() }
             Task { await notificationService.loadUnreadCount() }
             Task { await loadOwnAvatar() }
+            // 青枠(友達ピン)判定のためフィルタ未使用時もフォローIDを読み込む
+            Task { await mapManager.refreshFollowingIds() }
             locationManager.startLocationServices()
 
             #if DEBUG
