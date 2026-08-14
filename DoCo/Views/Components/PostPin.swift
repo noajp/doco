@@ -210,7 +210,8 @@ struct PostPin: View {
                 showingComments = true
             } label: {
                 HStack(spacing: 3) {
-                    Image(systemName: "bubble.right")
+                    // 丸みのあるiMessage風の吹き出し（bubble.rightは角張って見える）
+                    Image(systemName: "message")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(textSecondary)
                     if commentService.getCommentCount(for: post.id) > 0 {

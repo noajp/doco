@@ -77,9 +77,15 @@ class LikeService: ObservableObject {
 
     // MARK: - Database Operations
 
+    /// RLS(user_id = auth.uid())と絶対にズレないよう、書き込みのuser_idは
+    /// currentUserではなく認証セッションから取る（postsのINSERTと同じ方針）
+    private func sessionUserId() async throws -> String {
+        try await supabase.auth.session.user.id.uuidString.lowercased()
+    }
+
     private func likePost(postId: UUID, userId: String) async throws {
         let likeData: [String: AnyJSON] = [
-            "user_id": .string(userId.lowercased()),
+            "user_id": .string(try await sessionUserId()),
             "post_id": .string(postId.uuidString)
         ]
 
@@ -95,7 +101,7 @@ class LikeService: ObservableObject {
         try await supabase
             .from("likes")
             .delete()
-            .eq("user_id", value: userId.lowercased())
+            .eq("user_id", value: try await sessionUserId())
             .eq("post_id", value: postId.uuidString)
             .execute()
 

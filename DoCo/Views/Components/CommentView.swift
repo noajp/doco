@@ -87,7 +87,7 @@ struct CommentView: View {
 
                 if comments.isEmpty {
                     VStack(spacing: 12) {
-                        Image(systemName: "bubble.left")
+                        Image(systemName: "message")
                             .font(.system(size: 40))
                             .foregroundColor(.white.opacity(0.3))
 

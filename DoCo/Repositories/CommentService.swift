@@ -56,8 +56,11 @@ class CommentService: ObservableObject {
             throw AppError.invalidInput(validation.errorMessage ?? "コメントは1000文字以内で入力してください")
         }
 
+        // RLS(user_id = auth.uid())と絶対にズレないよう、書き込みのuser_idは
+        // currentUserではなく認証セッションから取る
+        let sessionUserId = try await supabase.auth.session.user.id.uuidString.lowercased()
         let commentData: [String: AnyJSON] = [
-            "user_id": .string(authorId.lowercased()),
+            "user_id": .string(sessionUserId),
             "post_id": .string(postId.uuidString),
             "content": .string(sanitizedContent)
         ]

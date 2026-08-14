@@ -319,7 +319,7 @@ struct AppNotification: Identifiable {
         case .like:
             return "heart.fill"
         case .comment:
-            return "bubble.right.fill"
+            return "message.fill"
         }
     }
 

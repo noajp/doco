@@ -764,6 +764,14 @@ class AuthManager: AuthServiceProtocol {
             return
         }
 
+        // 本物のセッションでログイン済みなら絶対に上書きしない。
+        // 以前は上書きが起き、currentUser.id と auth.uid() がズレて
+        // いいね等のRLS付きINSERTが全て403になった（2026-08-14に実発生）
+        guard !isAuthenticated else {
+            logger.info("Dev auth skipped: real authenticated session is active")
+            return
+        }
+
         let targetUserId = ProcessInfo.processInfo.environment["DOCO_DEV_USER_ID"]
 
         Task {
