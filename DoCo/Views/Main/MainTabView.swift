@@ -282,83 +282,76 @@ struct MainTabView: View {
     }
 
     /// バー本体の高さ（通常は細く、機能使用中は少し太く）
-    private var barHeight: CGFloat { isBarEngaged ? 56 : 46 }
+    private var barHeight: CGFloat { isBarEngaged ? 50 : 40 }
 
+    // プロフィール画面のツールバーピル（iOS 26ネイティブのグルーピング）と
+    // 同じ造形: 小さめアイコン・タイトな間隔・ガラスのカプセル+薄い縁取り。
+    // ネイティブのToolbarItemそのものは高さ固定でバー内フィルタ展開が
+    // できないため、見た目だけを忠実に再現したカスタム実装にしている
     private var compactTabBar: some View {
-        HStack(spacing: 10) {
-            // メインカプセル: フィルタ・投稿・現在地・プロフィール
-            VStack(spacing: 0) {
-                // フィルタパネル: 二本線ボタンで開閉し、バーの中で選択する
-                if showingFilterPanel {
-                    HStack(spacing: 0) {
-                        followFilterSegment(title: "すべて", isActive: !mapManager.showFollowingOnly) {
-                            mapManager.showFollowingOnly = false
-                            withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
-                        }
-                        followFilterSegment(title: "フォロー中", isActive: mapManager.showFollowingOnly) {
-                            mapManager.showFollowingOnly = true
-                            withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
-                        }
-                    }
-                    .padding(.top, 10)
-                    .padding(.horizontal, 12)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-
+        VStack(spacing: 0) {
+            // フィルタパネル: 二本線ボタンで開閉し、バーの中で選択する
+            if showingFilterPanel {
                 HStack(spacing: 0) {
-                    tabBarButton(isActive: showingFilterPanel || mapManager.showFollowingOnly) {
-                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel.toggle() }
-                    } label: {
-                        filterGlyph
+                    followFilterSegment(title: "すべて", isActive: !mapManager.showFollowingOnly) {
+                        mapManager.showFollowingOnly = false
+                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
                     }
-
-                    tabBarButton(isActive: showingCreatePost) {
-                        if showingFilterPanel {
-                            withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
-                        }
-                        handleTabSelection(.post)
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 20, weight: .semibold))
-                    }
-
-                    tabBarButton(isActive: false) {
-                        handleTabSelection(.location)
-                    } label: {
-                        Image(systemName: "location.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                    }
-
-                    tabBarButton(isActive: showingProfile) {
-                        handleTabSelection(.profile)
-                    } label: {
-                        Image(systemName: "person.fill")
-                            .font(.system(size: 18, weight: .semibold))
+                    followFilterSegment(title: "フォロー中", isActive: mapManager.showFollowingOnly) {
+                        mapManager.showFollowingOnly = true
+                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
                     }
                 }
-                .frame(height: barHeight)
-                .padding(.horizontal, 6)
+                .padding(.top, 8)
+                .padding(.horizontal, 12)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
-            )
 
-            // 検索は丸ボタンで分離（旧ネイティブバーの造形を踏襲）
-            Button {
-                handleTabSelection(.search)
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(showingSearch ? .white : .white.opacity(0.75))
-                    .frame(width: barHeight, height: barHeight)
-                    .contentShape(Circle())
+            HStack(spacing: 0) {
+                tabBarButton(isActive: showingFilterPanel || mapManager.showFollowingOnly) {
+                    withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel.toggle() }
+                } label: {
+                    filterGlyph
+                }
+
+                tabBarButton(isActive: showingCreatePost) {
+                    if showingFilterPanel {
+                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                    }
+                    handleTabSelection(.post)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .medium))
+                }
+
+                tabBarButton(isActive: false) {
+                    handleTabSelection(.location)
+                } label: {
+                    Image(systemName: "location.fill")
+                        .font(.system(size: 14, weight: .medium))
+                }
+
+                tabBarButton(isActive: showingProfile) {
+                    handleTabSelection(.profile)
+                } label: {
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 14, weight: .medium))
+                }
+
+                tabBarButton(isActive: showingSearch) {
+                    handleTabSelection(.search)
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .medium))
+                }
             }
-            .buttonStyle(PlainButtonStyle())
-            .background(.ultraThinMaterial, in: Circle())
-            .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 0.5))
+            .frame(height: barHeight)
+            .padding(.horizontal, 8)
         }
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(
+            Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.75)
+        )
         .environment(\.colorScheme, .dark)
         .animation(.easeInOut(duration: 0.2), value: isBarEngaged)
     }
@@ -370,8 +363,8 @@ struct MainTabView: View {
     ) -> some View {
         Button(action: action) {
             label()
-                .foregroundColor(isActive ? .white : .white.opacity(0.75))
-                .frame(width: 56)
+                .foregroundColor(isActive ? .white : .white.opacity(0.8))
+                .frame(width: 44)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
@@ -380,11 +373,11 @@ struct MainTabView: View {
 
     /// フィルタボタンの「二本線」グリフ。フォロー中フィルタON中は下にドットを出す
     private var filterGlyph: some View {
-        VStack(spacing: 4) {
-            Capsule().frame(width: 18, height: 2)
-            Capsule().frame(width: 11, height: 2)
+        VStack(spacing: 3.5) {
+            Capsule().frame(width: 15, height: 1.8)
+            Capsule().frame(width: 9, height: 1.8)
             if mapManager.showFollowingOnly {
-                Circle().frame(width: 3.5, height: 3.5).padding(.top, 1)
+                Circle().frame(width: 3, height: 3).padding(.top, 1)
             }
         }
     }
