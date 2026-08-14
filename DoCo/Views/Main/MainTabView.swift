@@ -478,7 +478,8 @@ struct MainTabView: View {
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(.white)
                             .frame(width: 40, height: 40)
-                            .background(.ultraThinMaterial, in: Circle())
+                            // 右上のネイティブツールバーピルと同素材のLiquid Glass
+                            .modifier(GlassCircle())
                     }
                     .padding(.leading, 16)
                     .padding(.top, 8)
@@ -699,6 +700,19 @@ extension MainTabView {
         }
 
         return true
+    }
+}
+
+// MARK: - Glass Circle (小さな丸ボタン用Liquid Glass)
+/// プロフィール画面の戻るボタン等、円形ボタンをネイティブツールバーピルと
+/// 同素材にする。iOS 26未満はすりガラスで代替
+private struct GlassCircle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            content.background(.ultraThinMaterial, in: Circle())
+        }
     }
 }
 
