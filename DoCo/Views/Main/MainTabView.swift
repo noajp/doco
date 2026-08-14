@@ -710,8 +710,10 @@ private struct TabBarGlass: ViewModifier {
         if #available(iOS 26.0, *) {
             // 薄い黒ティント: 白い投稿カードの上でも白アイコンが読めるように
             // しつつ、Liquid Glassの透明感・屈折は保つ
+            // Clearバリアント: Regularの白いフロスト(白濁)を避け、
+            // プロフィール右上のピンと同等の「素通し」感にする
             content
-                .glassEffect(.regular.interactive(), in: Capsule())
+                .glassEffect(.clear.interactive(), in: Capsule())
         } else {
             content
                 .background(.ultraThinMaterial, in: Capsule())
