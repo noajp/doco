@@ -419,14 +419,11 @@ struct MainTabView: View {
         }
     }
 
-    /// フィルタボタンの「二本線」グリフ。フォロー中フィルタON中は下にドットを出す
+    /// フィルタボタンの「二本線」グリフ(状態によらず常に二本線)
     private var filterGlyph: some View {
         VStack(spacing: 3.5) {
             Capsule().frame(width: 15, height: 1.8)
             Capsule().frame(width: 9, height: 1.8)
-            if mapManager.showFollowingOnly {
-                Circle().frame(width: 3, height: 3).padding(.top, 1)
-            }
         }
     }
 
