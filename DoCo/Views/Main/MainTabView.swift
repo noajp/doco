@@ -30,6 +30,8 @@ struct MainTabView: View {
     @State private var searchDetent: PresentationDetent = .height(120)
     @State private var isResettingTab = false
     @State private var showingLocationAlert = false
+    // タブバーのフィルタ(二本線)パネルの開閉
+    @State private var showingFilterPanel = false
     // プロフィールのNavigationStackがルート表示中か（設定等をプッシュ中はfalse）。
     // オーバーレイの戻るボタンをルートでのみ表示するために使う。
     @State private var profileAtRoot = true
@@ -44,10 +46,8 @@ struct MainTabView: View {
             // プロフィール設定中またはプロフィール設定待ちの場合はスプラッシュ画面を表示
             if showingProfileSetup || authManager.pendingProfileSetupSession != nil {
                 splashView
-            } else if #available(iOS 26.0, *) {
-                ios26Content
             } else {
-                legacyContent
+                mainContent
             }
         }
         .alert("Location Services", isPresented: $showingLocationAlert) {
@@ -239,33 +239,6 @@ struct MainTabView: View {
         )
         .environmentObject(appSettings)
         .ignoresSafeArea(.all)
-        .overlay(alignment: .top) {
-            // フォロー中フィルタ（すべて/フォロー中）。投稿作成・検索中は隠す
-            if authManager.isAuthenticated && !showingCreatePost && !showingSearch {
-                followFilterToggle
-                    .padding(.top, 8)
-            }
-        }
-    }
-
-    // MARK: - Follow Filter Toggle
-
-    private var followFilterToggle: some View {
-        HStack(spacing: 0) {
-            followFilterSegment(title: "すべて", isActive: !mapManager.showFollowingOnly) {
-                mapManager.showFollowingOnly = false
-            }
-            followFilterSegment(title: "フォロー中", isActive: mapManager.showFollowingOnly) {
-                mapManager.showFollowingOnly = true
-            }
-        }
-        .padding(3)
-        .background(
-            Capsule().fill(MinimalDesign.Colors.background.opacity(0.92))
-        )
-        .overlay(
-            Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1)
-        )
     }
 
     private func followFilterSegment(title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
@@ -282,74 +255,129 @@ struct MainTabView: View {
         .buttonStyle(PlainButtonStyle())
     }
 
-    // MARK: - iOS 26+ Native TabView (Liquid Glass自動適用)
+    // MARK: - Main Content (custom compact tab bar; all iOS versions)
+    // ネイティブTabViewはバーの高さ変更や任意ボタンの追加ができないため、
+    // 細身のカスタムバーに統一（フィルタ二本線ボタン内蔵、使用中は太くなる）
 
-    @available(iOS 26.0, *)
-    private var ios26Content: some View {
+    private var mainContent: some View {
         ZStack {
-            TabView(selection: Binding(
-                get: { selectedTab },
-                set: { newValue in
-                    selectedTab = newValue
-                    handleTabSelection(newValue)
-                }
-            )) {
-                Tab(value: TabType.search, role: .search) {
-                    mapView
-                } label: {
-                    Label("Search", systemImage: "magnifyingglass")
-                }
+            mapView
 
-                Tab(value: TabType.post) {
-                    mapView
-                } label: {
-                    Label("Post", systemImage: "plus")
-                }
-
-                Tab(value: TabType.location) {
-                    mapView
-                } label: {
-                    Label("Location", systemImage: "location.fill")
-                }
-
-                Tab(value: TabType.profile) {
-                    mapView
-                } label: {
-                    Label("Profile", systemImage: "person.fill")
-                }
+            VStack {
+                Spacer()
+                compactTabBar
+                    .padding(.horizontal, 28)
+                    .padding(.bottom, 6)
             }
-            .ignoresSafeArea(.keyboard)
 
             overlayViews
         }
+        .ignoresSafeArea(.keyboard)
     }
 
-    // MARK: - Legacy (pre-iOS 26)
+    // MARK: - Compact Tab Bar
 
-    private var legacyContent: some View {
-        GeometryReader { proxy in
-            let safeInsets = proxy.safeAreaInsets
+    /// タブバー由来の機能を使用中か（使用中はバーを少し太くする）
+    private var isBarEngaged: Bool {
+        showingFilterPanel || showingCreatePost || showingSearch || showingProfile
+    }
 
-            ZStack {
-                mapView
-
-                // Tab bar
-                LiquidGlassBottomTabBar(
-                    onSearchTapped: { handleTabSelection(.search) },
-                    onProfileTapped: { handleTabSelection(.profile) },
-                    onPostTapped: { handleTabSelection(.post) },
-                    onLocationTapped: { handleTabSelection(.location) }
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: .trailing, vertical: .bottom))
-                .padding(.horizontal, max(safeInsets.leading, max(safeInsets.trailing, 0)) + 20)
-                .padding(.bottom, 0)
-
-                // Overlays
-                overlayViews
+    private var compactTabBar: some View {
+        VStack(spacing: 0) {
+            // フィルタパネル: 二本線ボタンで開閉し、バーの中で選択する
+            if showingFilterPanel {
+                HStack(spacing: 0) {
+                    followFilterSegment(title: "すべて", isActive: !mapManager.showFollowingOnly) {
+                        mapManager.showFollowingOnly = false
+                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                    }
+                    followFilterSegment(title: "フォロー中", isActive: mapManager.showFollowingOnly) {
+                        mapManager.showFollowingOnly = true
+                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                    }
+                }
+                .padding(.top, 10)
+                .padding(.horizontal, 10)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            .ignoresSafeArea(.keyboard)
+
+            HStack(spacing: 0) {
+                tabBarButton(isActive: showingFilterPanel || mapManager.showFollowingOnly) {
+                    withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel.toggle() }
+                } label: {
+                    filterGlyph
+                }
+
+                tabBarButton(isActive: showingCreatePost) {
+                    if showingFilterPanel {
+                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                    }
+                    handleTabSelection(.post)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 19, weight: .medium))
+                }
+
+                tabBarButton(isActive: false) {
+                    handleTabSelection(.location)
+                } label: {
+                    Image(systemName: "location.fill")
+                        .font(.system(size: 17, weight: .medium))
+                }
+
+                tabBarButton(isActive: showingProfile) {
+                    handleTabSelection(.profile)
+                } label: {
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 17, weight: .medium))
+                }
+
+                tabBarButton(isActive: showingSearch) {
+                    handleTabSelection(.search)
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 17, weight: .medium))
+                }
+            }
+            // 通常は細く、機能使用中は少し太く
+            .frame(height: isBarEngaged ? 54 : 42)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(MinimalDesign.Colors.background.opacity(0.94))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color.white.opacity(0.16), lineWidth: 1)
+        )
+        .animation(.easeInOut(duration: 0.2), value: isBarEngaged)
+    }
+
+    private func tabBarButton<Label: View>(
+        isActive: Bool,
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        Button(action: action) {
+            label()
+                .foregroundColor(isActive ? .white : .white.opacity(0.55))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    /// フィルタボタンの「二本線」グリフ。フォロー中フィルタON中は下にドットを出す
+    private var filterGlyph: some View {
+        VStack(spacing: 4) {
+            Capsule().frame(width: 18, height: 2)
+            Capsule().frame(width: 11, height: 2)
+            if mapManager.showFollowingOnly {
+                Circle().frame(width: 3.5, height: 3.5).padding(.top, 1)
+            }
         }
     }
+
 
     // MARK: - Overlay Views
 
@@ -498,6 +526,7 @@ struct MainTabView: View {
     // MARK: - Tab Selection Handler
 
     private func handleTabSelection(_ tab: TabType) {
+        selectedTab = tab
         switch tab {
         case .search:
             SecureLogger.shared.info("Search button tapped in tab bar")
