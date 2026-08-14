@@ -1,0 +1,169 @@
+//======================================================================
+// MARK: - LikeService.swift
+// Purpose: Handle post like/unlike operations with optimistic UI updates
+// Path: DoCo/Repositories/LikeService.swift
+//======================================================================
+
+import Foundation
+import Combine
+import Supabase
+
+@MainActor
+class LikeService: ObservableObject {
+    static let shared = LikeService()
+
+    @Published var likedPosts: Set<UUID> = []
+    @Published var likeCounts: [UUID: Int] = [:]
+
+    private let supabase: SupabaseClient
+    private let logger = SecureLogger.shared
+    /// すでに読み込み済みのpost_id（マップのピン再描画のたびに同じ投稿を
+    /// 再クエリしない。強制更新したい場合はrefreshLikesを使う）
+    private var loadedPostIds: Set<UUID> = []
+
+    // MARK: - Initialization (with DI support for testing)
+
+    private convenience init() {
+        self.init(supabaseClient: supabaseSync)
+    }
+
+    init(supabaseClient: SupabaseClient) {
+        self.supabase = supabaseClient
+    }
+
+    //###########################################################################
+    // MARK: - Toggle Like
+    // Overview: Like or unlike a post with optimistic UI update
+    // Processing: Update UI immediately → Sync to DB → Revert if failed
+    //###########################################################################
+
+    @discardableResult
+    func toggleLike(for post: Post, userId: String) -> Bool {
+        let postId = post.id
+        let wasLiked = likedPosts.contains(postId)
+
+        // Optimistic UI update
+        if wasLiked {
+            likedPosts.remove(postId)
+            likeCounts[postId] = max(0, (likeCounts[postId] ?? 0) - 1)
+        } else {
+            likedPosts.insert(postId)
+            likeCounts[postId] = (likeCounts[postId] ?? 0) + 1
+        }
+
+        // Sync with database
+        Task {
+            do {
+                if wasLiked {
+                    try await unlikePost(postId: postId, userId: userId)
+                } else {
+                    try await likePost(postId: postId, userId: userId)
+                }
+            } catch {
+                // Revert on error
+                if wasLiked {
+                    likedPosts.insert(postId)
+                    likeCounts[postId] = (likeCounts[postId] ?? 0) + 1
+                } else {
+                    likedPosts.remove(postId)
+                    likeCounts[postId] = max(0, (likeCounts[postId] ?? 0) - 1)
+                }
+                logger.error("Failed to toggle like: \(error.localizedDescription)")
+            }
+        }
+
+        return !wasLiked
+    }
+
+    // MARK: - Database Operations
+
+    private func likePost(postId: UUID, userId: String) async throws {
+        let likeData: [String: AnyJSON] = [
+            "user_id": .string(userId.lowercased()),
+            "post_id": .string(postId.uuidString)
+        ]
+
+        try await supabase
+            .from("likes")
+            .insert(likeData)
+            .execute()
+
+        logger.info("Post liked successfully: post_id=\(postId)")
+    }
+
+    private func unlikePost(postId: UUID, userId: String) async throws {
+        try await supabase
+            .from("likes")
+            .delete()
+            .eq("user_id", value: userId.lowercased())
+            .eq("post_id", value: postId.uuidString)
+            .execute()
+
+        logger.info("Post unliked successfully: post_id=\(postId)")
+    }
+
+    //###########################################################################
+    // MARK: - Load Likes
+    // Overview: Batch-fetch like counts and the user's liked set for posts.
+    // Processing: One IN query for counts + one for own likes (map pins call
+    //             this per visible batch, so per-post queries would be N+1)
+    //###########################################################################
+
+    func loadLikes(for posts: [Post], userId: String?) async {
+        let newIds = posts.map(\.id).filter { !loadedPostIds.contains($0) }
+        guard !newIds.isEmpty else { return }
+        newIds.forEach { loadedPostIds.insert($0) }
+
+        let idStrings = newIds.map(\.uuidString)
+        do {
+            struct LikeRow: Decodable {
+                let post_id: UUID
+                let user_id: UUID
+            }
+            let result = try await supabase
+                .from("likes")
+                .select("post_id,user_id")
+                .in("post_id", values: idStrings)
+                .execute()
+
+            let rows = try JSONDecoder().decode([LikeRow].self, from: result.data)
+
+            var counts: [UUID: Int] = [:]
+            var mine: Set<UUID> = []
+            let myId = userId.flatMap { UUID(uuidString: $0) }
+            for row in rows {
+                counts[row.post_id, default: 0] += 1
+                if let myId, row.user_id == myId {
+                    mine.insert(row.post_id)
+                }
+            }
+            for id in newIds {
+                likeCounts[id] = counts[id] ?? 0
+                if mine.contains(id) {
+                    likedPosts.insert(id)
+                }
+            }
+        } catch {
+            // 読み込み失敗分は未ロード扱いに戻す（次回表示で再試行される）
+            newIds.forEach { loadedPostIds.remove($0) }
+            logger.error("Failed to load likes: \(error.localizedDescription)")
+        }
+    }
+
+    /// サインアウトや強制リフレッシュ用の全クリア
+    func reset() {
+        likedPosts.removeAll()
+        likeCounts.removeAll()
+        loadedPostIds.removeAll()
+    }
+
+    // MARK: - Query Methods
+
+    func isLiked(_ postId: UUID) -> Bool {
+        return likedPosts.contains(postId)
+    }
+
+    func getLikeCount(for postId: UUID) -> Int {
+        return likeCounts[postId] ?? 0
+    }
+}

@@ -84,7 +84,8 @@ class PostService: ObservableObject {
         }
     }
 
-    private func getFollowingIds(userId: String) async -> Set<String> {
+    // internal: MapManagerのフォロー中フィルタでも使用する
+    func getFollowingIds(userId: String) async -> Set<String> {
         do {
             let response = try await supabaseClient
                 .from("follows")

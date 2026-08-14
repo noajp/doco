@@ -239,6 +239,47 @@ struct MainTabView: View {
         )
         .environmentObject(appSettings)
         .ignoresSafeArea(.all)
+        .overlay(alignment: .top) {
+            // フォロー中フィルタ（すべて/フォロー中）。投稿作成・検索中は隠す
+            if authManager.isAuthenticated && !showingCreatePost && !showingSearch {
+                followFilterToggle
+                    .padding(.top, 8)
+            }
+        }
+    }
+
+    // MARK: - Follow Filter Toggle
+
+    private var followFilterToggle: some View {
+        HStack(spacing: 0) {
+            followFilterSegment(title: "すべて", isActive: !mapManager.showFollowingOnly) {
+                mapManager.showFollowingOnly = false
+            }
+            followFilterSegment(title: "フォロー中", isActive: mapManager.showFollowingOnly) {
+                mapManager.showFollowingOnly = true
+            }
+        }
+        .padding(3)
+        .background(
+            Capsule().fill(MinimalDesign.Colors.background.opacity(0.92))
+        )
+        .overlay(
+            Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1)
+        )
+    }
+
+    private func followFilterSegment(title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(isActive ? .black : .white.opacity(0.7))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule().fill(isActive ? Color.white : Color.clear)
+                )
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 
     // MARK: - iOS 26+ Native TabView (Liquid Glass自動適用)

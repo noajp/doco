@@ -436,6 +436,10 @@ class AuthManager: AuthServiceProtocol {
             try await (await supabase).auth.signOut()
             currentUser = nil
             isAuthenticated = false
+            // 別ユーザーで再ログインしたとき前ユーザーのいいね/コメントの
+            // キャッシュが表示されないようにクリアする
+            LikeService.shared.reset()
+            CommentService.shared.reset()
             logger.info("Sign out successful")
         } catch {
             logger.error("Sign out failed: \(error.localizedDescription)")

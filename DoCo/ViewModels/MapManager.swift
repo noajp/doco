@@ -29,6 +29,21 @@ class MapManager: ObservableObject {
     )
 
     @Published var posts: [Post] = []
+
+    /// フォロー中のユーザーの投稿だけをマップに表示するフィルタ。
+    /// ONにした瞬間にフォローIDを再取得してから絞り込む
+    @Published var showFollowingOnly = false {
+        didSet {
+            if showFollowingOnly {
+                Task { await refreshFollowingIds() }
+            } else {
+                // OFF時は全件表示に戻すのでクラスタを即時再計算
+                updateClusters()
+            }
+        }
+    }
+    @Published private(set) var followingIds: Set<String> = []
+
     @Published var adjustedPostPositions: [UUID: CLLocationCoordinate2D] = [:]
     @Published var postOpacities: [UUID: Double] = [:]
     @Published var postClusters: [PostCluster] = []
@@ -130,24 +145,44 @@ class MapManager: ObservableObject {
     // 処理内容: nearは全投稿、midは上位60件、farは空配列
     //###########################################################################
 
+    /// フォロー中フィルタ適用後の投稿。匿名投稿は投稿者を特定できないため
+    /// フォロー中フィルタでは常に除外される
+    private var filteredPosts: [Post] {
+        guard showFollowingOnly else { return posts }
+        return posts.filter {
+            !$0.isAnonymous && followingIds.contains($0.authorId.lowercased())
+        }
+    }
+
     var visiblePosts: [Post] {
         switch currentDisplayMode {
         case .fullSize:
             // Show all posts at full size
-            return posts
+            return filteredPosts
 
         case .thumbnailLarge, .thumbnailSmall:
             // Show all posts (limited to 100)
-            return Array(posts.prefix(100))
+            return Array(filteredPosts.prefix(100))
 
         case .dot:
             // Show limited posts as dots
-            return Array(posts.filter { !$0.isAnonymous }.prefix(30))
+            return Array(filteredPosts.filter { !$0.isAnonymous }.prefix(30))
 
         case .cluster:
             // No individual posts, only clusters
             return []
         }
+    }
+
+    /// フォロー中ユーザーのIDを再取得（フィルタON時と手動リフレッシュで呼ぶ）
+    func refreshFollowingIds() async {
+        guard let myId = AuthManager.shared.currentUser?.id else {
+            followingIds = []
+            return
+        }
+        let ids = await PostService.shared.getFollowingIds(userId: myId)
+        followingIds = Set(ids.map { $0.lowercased() })
+        updateClusters()
     }
 
     // Helper to check if a post has image content
@@ -561,7 +596,7 @@ class MapManager: ObservableObject {
 
         var grid: [String: [Post]] = [:]
 
-        for post in posts {
+        for post in filteredPosts {
             let gridLat = Int(post.location.latitude / gridSize)
             let gridLng = Int(post.location.longitude / gridSize)
             let gridKey = "\(gridLat),\(gridLng)"

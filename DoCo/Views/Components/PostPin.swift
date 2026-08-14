@@ -34,6 +34,11 @@ struct PostPin: View {
     let post: Post
     let onTap: () -> Void
     @EnvironmentObject var authManager: AuthManager
+    // Map annotation内は環境が伝播しない場所があるため、環境注入ではなく
+    // シングルトンを直接観測する（MapContentViewの明示注入と同じ理由）
+    @ObservedObject private var likeService = LikeService.shared
+    @ObservedObject private var commentService = CommentService.shared
+    @State private var showingComments = false
     @State private var showingUserProfile = false
     @State private var showingImageViewer = false
     @State private var showingDeleteAlert = false
@@ -174,6 +179,53 @@ struct PostPin: View {
             .padding(.horizontal, 8)
     }
 
+
+    //###########################################################################
+    // MARK: - Action Bar (Like + Comment)
+    //###########################################################################
+
+    private var actionBar: some View {
+        HStack(spacing: 12) {
+            // Like button
+            Button {
+                if let userId = authManager.currentUser?.id {
+                    likeService.toggleLike(for: post, userId: userId)
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: likeService.isLiked(post.id) ? "heart.fill" : "heart")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(likeService.isLiked(post.id) ? .red.opacity(0.85) : textSecondary)
+                    if likeService.getLikeCount(for: post.id) > 0 {
+                        Text("\(likeService.getLikeCount(for: post.id))")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundColor(textSecondary)
+                    }
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            // Comment button
+            Button {
+                showingComments = true
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "bubble.right")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(textSecondary)
+                    if commentService.getCommentCount(for: post.id) > 0 {
+                        Text("\(commentService.getCommentCount(for: post.id))")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundColor(textSecondary)
+                    }
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+    }
 
     var body: some View {
         let hasImage = PostPinUtilities.hasImageContent(post)
@@ -360,6 +412,13 @@ struct PostPin: View {
                     .padding(.bottom, 8)
             }
 
+            // MARK: - Action Bar (Like + Comment) - Hidden for anonymous posts
+            if !post.isAnonymous {
+                actionBar
+                    .padding(.top, post.text.isEmpty ? 2 : 0)
+                    .padding(.bottom, 6)
+            }
+
             }  // Close VStack
             // 高さは指定せずコンテンツに合わせて自動サイズにする。以前は
             // 手計算の cardHeight を固定指定していたため、実際のレイアウトと
@@ -395,7 +454,20 @@ struct PostPin: View {
                 }
             }
         }
-        .onAppear {
+        .task {
+            // loadedPostIds側で重複ロードは弾かれるため、ピンごとの呼び出しでも
+            // 表示済み投稿の再クエリは発生しない
+            await likeService.loadLikes(for: [post], userId: authManager.currentUser?.id)
+            await commentService.loadCommentCounts(for: [post])
+        }
+        .sheet(isPresented: $showingComments) {
+            CommentView(post: post)
+                .environmentObject(CommentService.shared)
+                .environmentObject(authManager)
+                .environmentObject(BlockService.shared)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(MinimalDesign.Colors.background)
         }
         .fullScreenCover(isPresented: $showingUserProfile) {
             let _ = SecureLogger.shared.info("PostPin: Opening profile - authorName: \(post.authorName), authorId: \(post.authorId)")
