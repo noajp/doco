@@ -72,10 +72,19 @@ struct MainTabView: View {
         .sheet(isPresented: $showingSearch) {
             SearchPopupView(
                 isPresented: $showingSearch,
-                selectedUserIdForProfile: $selectedUserIdForProfile
+                selectedUserIdForProfile: $selectedUserIdForProfile,
+                userLocation: locationManager.location,
+                searchRegion: mapManager.region,
+                onSelectPlace: { item in
+                    // 場所タップ: シートを低くしてマップをその場所へ移動
+                    searchDetent = .height(120)
+                    mapManager.focusOnLocation(item.placemark.coordinate, zoomLevel: 0.005)
+                }
             )
             .presentationDetents([.height(120), .medium, .large], selection: $searchDetent)
-            .presentationDragIndicator(.visible)
+            // インジケータはシート内に自前描画する(システムのものはデテントに
+            // よって余白の取り方が変わり、検索欄の位置がズレて見えるため)
+            .presentationDragIndicator(.hidden)
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             .presentationCornerRadius(20)
             // Opaque dark sheet so the white search UI stays readable over the map.

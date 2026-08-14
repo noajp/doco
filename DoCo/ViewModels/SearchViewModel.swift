@@ -1,12 +1,13 @@
 //======================================================================
 // MARK: - SearchViewModel.swift
 // Function: Search ViewModel
-// Overview: Manages user search state and operations
-// Processing: Query users → Filter current user → Update results
+// Overview: Manages combined user + place (POI) search state
+// Processing: Query users & MKLocalSearch concurrently → Filter → Update results
 //======================================================================
 
 import Foundation
 import Combine
+import MapKit
 
 //###############################################################################
 // MARK: - SearchViewModel Class
@@ -24,8 +25,12 @@ final class SearchViewModel: ObservableObject {
 
     @Published var searchQuery: String = ""
     @Published var searchResults: [UserProfile] = []
+    @Published var placeResults: [MKMapItem] = []
     @Published var isSearching: Bool = false
     @Published var errorMessage: String?
+
+    /// 場所検索の優先エリア(表示中の地図範囲)。未設定なら全域検索
+    var searchRegion: MKCoordinateRegion?
 
     //###########################################################################
     // MARK: - Private Properties
@@ -48,6 +53,7 @@ final class SearchViewModel: ObservableObject {
 
         guard !query.isEmpty else {
             searchResults = []
+            placeResults = []
             return
         }
 
@@ -55,7 +61,15 @@ final class SearchViewModel: ObservableObject {
         logger.info("Starting search for query: \(query)")
 
         searchTask = Task {
-            let results = await SupabaseService.shared.searchUsers(query: query)
+            // キーストローク毎のMKLocalSearch発行はレート制限(loadingThrottled)に
+            // かかるため、300ms静止するまで待つ(その間に次の入力が来たらキャンセル)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+
+            // ユーザー検索と場所検索を並行実行
+            async let userSearch = SupabaseService.shared.searchUsers(query: query)
+            async let placeSearch = searchPlaces(query: query)
+            let (results, places) = await (userSearch, placeSearch)
 
             // Check if task was cancelled
             guard !Task.isCancelled else {
@@ -63,7 +77,7 @@ final class SearchViewModel: ObservableObject {
                 return
             }
 
-            logger.info("Received \(results.count) search results")
+            logger.info("Received \(results.count) user / \(places.count) place results")
 
             // Filter out current user and blocked users
             if let currentUserId = authManager.currentUser?.id {
@@ -71,13 +85,34 @@ final class SearchViewModel: ObservableObject {
                     $0.id.lowercased() != currentUserId.lowercased() &&
                     !BlockService.shared.isBlocked(userId: $0.id)
                 }
-                logger.info("Filtered to \(searchResults.count) results (excluded current user and blocked)")
             } else {
                 searchResults = results
-                logger.info("Showing all \(searchResults.count) results")
             }
+            placeResults = places
 
             isSearching = false
+        }
+    }
+
+    //###########################################################################
+    // MARK: - Place Search (MKLocalSearch)
+    // Overview: Search POIs/addresses near the visible map region
+    //###########################################################################
+
+    private func searchPlaces(query: String) async -> [MKMapItem] {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        request.resultTypes = [.pointOfInterest, .address]
+        if let region = searchRegion {
+            request.region = region
+        }
+        do {
+            let response = try await MKLocalSearch(request: request).start()
+            return Array(response.mapItems.prefix(8))
+        } catch {
+            // 「見つからない」やスロットリングは空結果として扱う(エラー表示しない)
+            logger.info("Place search returned no results: \(error.localizedDescription)")
+            return []
         }
     }
 
