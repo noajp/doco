@@ -348,11 +348,7 @@ struct MainTabView: View {
             .frame(height: barHeight)
             .padding(.horizontal, 8)
         }
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(
-            Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.75)
-        )
-        .environment(\.colorScheme, .dark)
+        .modifier(TabBarGlass())
         .animation(.easeInOut(duration: 0.2), value: isBarEngaged)
     }
 
@@ -650,6 +646,25 @@ extension MainTabView {
         }
 
         return true
+    }
+}
+
+// MARK: - Tab Bar Glass Container
+/// iOS 26では本物のLiquid Glass(.glassEffect)、それ未満はすりガラスで代替。
+/// プロフィール画面のネイティブツールバーピルと同じ素材感になる
+private struct TabBarGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            // 薄い黒ティント: 白い投稿カードの上でも白アイコンが読めるように
+            // しつつ、Liquid Glassの透明感・屈折は保つ
+            content
+                .glassEffect(.regular.tint(Color.black.opacity(0.35)).interactive(), in: Capsule())
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.75))
+                .environment(\.colorScheme, .dark)
+        }
     }
 }
 
