@@ -34,9 +34,6 @@ struct MainTabView: View {
     @State private var showingFilterPanel = false
     // タブバーのプロフィールボタンに出す自分のアバターURL(未設定ならnil)
     @State private var ownAvatarUrl: String?
-    // プロフィールのNavigationStackがルート表示中か（設定等をプッシュ中はfalse）。
-    // オーバーレイの戻るボタンをルートでのみ表示するために使う。
-    @State private var profileAtRoot = true
 
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
@@ -454,36 +451,18 @@ struct MainTabView: View {
                             showingProfile = false
                         }
                         mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
-                    }
-                )
-                    .navigationBarTitleDisplayMode(.inline)
-                    // ルート表示の判定: 設定等をプッシュするとルートのonDisappearが
-                    // 発火し、ポップで戻るとonAppearが発火する
-                    .onAppear { profileAtRoot = true }
-                    .onDisappear { profileAtRoot = false }
-            }
-            // 戻るボタンはツールバーではなく通常のオーバーレイとして重ねる。
-            // ツールバー(leading)にすると、設定画面へのプッシュ→ポップ後に
-            // iOS 26の透明ナビバーでタップが効かず「何回か押さないと戻れない」
-            // 不具合が起きる（TestFlightフィードバック）。通常ビューなら
-            // ナビゲーション遷移状態の影響を受けない。
-            .overlay(alignment: .topLeading) {
-                if profileAtRoot {
-                    Button(action: {
+                    },
+                    // 戻るボタンはネイティブのToolbarItem(leading)として
+                    // TabBarProfileView側で表示する。右上ピルと位置・径が揃い、
+                    // プッシュ時は自動で消える(旧オーバーレイ方式はプッシュ後も
+                    // 残留する不具合があった)
+                    onBack: {
                         withAnimation(.easeInOut(duration: 0.3)) {
                             showingProfile = false
                         }
-                    }) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 40, height: 40)
-                            // 右上のネイティブツールバーピルと同素材のLiquid Glass
-                            .modifier(GlassCircle())
                     }
-                    .padding(.leading, 16)
-                    .padding(.top, 8)
-                }
+                )
+                    .navigationBarTitleDisplayMode(.inline)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.move(edge: .trailing))
@@ -700,19 +679,6 @@ extension MainTabView {
         }
 
         return true
-    }
-}
-
-// MARK: - Glass Circle (小さな丸ボタン用Liquid Glass)
-/// プロフィール画面の戻るボタン等、円形ボタンをネイティブツールバーピルと
-/// 同素材にする。iOS 26未満はすりガラスで代替
-private struct GlassCircle: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: Circle())
-        } else {
-            content.background(.ultraThinMaterial, in: Circle())
-        }
     }
 }
 
