@@ -23,12 +23,12 @@ struct PostPin: View {
     // システム外観に追従したカード配色（ダーク=黒地に白文字 / ライト=白地に黒文字）
     // 透け感ゼロの完全不透明。ダークは真っ黒ではなくアプリ背景と同じ #121212
     private var bubbleFill: Color { colorScheme == .dark ? MinimalDesign.Colors.background : Color.white }
-    /// フォロー中ユーザーの投稿は青い枠線で示す
-    private static let friendStroke = Color(red: 0.30, green: 0.60, blue: 1.0)
-    private var bubbleStroke: Color {
-        if isFriend { return Self.friendStroke }
-        return colorScheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12)
-    }
+    /// フォロー中ユーザーはアバターに青リングを付けて示す(ストーリーリング方式)
+    private static let friendRing = LinearGradient(
+        colors: [Color(red: 0.35, green: 0.80, blue: 1.0), Color(red: 0.25, green: 0.45, blue: 1.0)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+    private var bubbleStroke: Color { colorScheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12) }
     private var textPrimary: Color { colorScheme == .dark ? .white : .black }
     private var textSecondary: Color { colorScheme == .dark ? Color.white.opacity(0.5) : Color.black.opacity(0.5) }
 
@@ -51,7 +51,7 @@ struct PostPin: View {
     @State private var showingDeleteAlert = false
     @State private var showingReport = false
     @State private var showingPostOptions = false
-    private var borderWidth: CGFloat { isFriend ? 1.6 : 1.2 }
+    private var borderWidth: CGFloat { 1.2 }
 
     //###########################################################################
     // MARK: - Computed Properties
@@ -369,6 +369,14 @@ struct PostPin: View {
                                 }
                             }
                         )
+                        // フォロー中ユーザーはアバターに細い青グラデのリング
+                        .overlay {
+                            if isFriend {
+                                Circle()
+                                    .stroke(Self.friendRing, lineWidth: 1.6)
+                                    .frame(width: 22.5, height: 22.5)
+                            }
+                        }
                         .onTapGesture {
                             showingUserProfile = true
                         }
@@ -443,7 +451,7 @@ struct PostPin: View {
             )
             .overlay(
                 PostCardBubbleShape(cornerRadius: cardCornerRadius, tailWidth: 25, tailHeight: 12)
-                    .stroke(bubbleStroke, lineWidth: borderWidth)
+                    .stroke(bubbleStroke, lineWidth: 1)
             )
         }  // Close ZStack
         .contextMenu {
