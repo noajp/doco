@@ -317,13 +317,6 @@ struct MainTabView: View {
             }
 
             HStack(spacing: 0) {
-                // プロフィール(一番左)。写真設定時はアバターに置き換わる
-                tabBarButton(isActive: showingProfile) {
-                    handleTabSelection(.profile)
-                } label: {
-                    profileTabIcon
-                }
-
                 tabBarButton(isActive: showingFilterPanel || mapManager.showFollowingOnly) {
                     withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel.toggle() }
                 } label: {
@@ -352,6 +345,13 @@ struct MainTabView: View {
                 } label: {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 14, weight: .medium))
+                }
+
+                // プロフィール(一番右)。写真設定時はアバターに置き換わる
+                tabBarButton(isActive: showingProfile) {
+                    handleTabSelection(.profile)
+                } label: {
+                    profileTabIcon
                 }
             }
             .frame(height: barHeight)
