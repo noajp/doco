@@ -466,6 +466,10 @@ struct PostPin: View {
                 .environmentObject(CommentService.shared)
                 .environmentObject(authManager)
                 .environmentObject(BlockService.shared)
+                // Map annotation内はルートのenvironmentObjectが届かないため、
+                // CommentView内のReportViewが要求するReportServiceも明示注入
+                // （欠けると通報画面を開いた瞬間にクラッシュする）
+                .environmentObject(ReportService.shared)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(MinimalDesign.Colors.background)
@@ -497,6 +501,8 @@ struct PostPin: View {
         }
         .sheet(isPresented: $showingReport) {
             ReportView(targetType: "post", targetId: post.id.uuidString)
+                // annotation内はルート環境が届かない: ReportServiceを明示注入
+                .environmentObject(ReportService.shared)
         }
         .confirmationDialog("Post Options", isPresented: $showingPostOptions) {
             if let currentId = authManager.currentUser?.id,

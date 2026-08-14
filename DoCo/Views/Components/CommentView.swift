@@ -22,28 +22,13 @@ struct CommentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header
-            HStack {
-                Button(action: { dismiss() }) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.white.opacity(0.8))
-                }
-
-                Spacer()
-
-                Text("コメント")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.white)
-
-                Spacer()
-
-                // Placeholder for balance
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .medium))
-                    .opacity(0)
-            }
-            .padding()
+            // Header: タイトルのみ。閉じる操作はプルダウン
+            // (presentationDragIndicator)に任せるので✕ボタンは置かない
+            Text("Comments")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.top, 18)
+                .padding(.bottom, 12)
 
             Divider()
                 .overlay(Color.white.opacity(0.15))
@@ -91,11 +76,11 @@ struct CommentView: View {
                             .font(.system(size: 40))
                             .foregroundColor(.white.opacity(0.3))
 
-                        Text("まだコメントがありません")
+                        Text("No comments yet")
                             .font(.system(size: 16))
                             .foregroundColor(.white.opacity(0.6))
 
-                        Text("最初のコメントを投稿してみましょう")
+                        Text("Be the first to comment")
                             .font(.system(size: 14))
                             .foregroundColor(.white.opacity(0.4))
                     }
@@ -109,14 +94,14 @@ struct CommentView: View {
                                     Button(role: .destructive) {
                                         Task { try? await commentService.deleteComment(comment) }
                                     } label: {
-                                        Label("コメントを削除", systemImage: "trash")
+                                        Label("Delete Comment", systemImage: "trash")
                                     }
                                 } else {
                                     Button(role: .destructive) {
                                         reportTargetCommentId = comment.id
                                         showingReport = true
                                     } label: {
-                                        Label("コメントを通報", systemImage: "flag")
+                                        Label("Report Comment", systemImage: "flag")
                                     }
                                 }
                             }
@@ -168,7 +153,7 @@ struct CommentView: View {
 
     private var commentInputView: some View {
         HStack(spacing: 12) {
-            TextField("", text: $newCommentText, prompt: Text("コメントを追加...").foregroundColor(.white.opacity(0.4)), axis: .vertical)
+            TextField("", text: $newCommentText, prompt: Text("Add a comment...").foregroundColor(.white.opacity(0.4)), axis: .vertical)
                 .lineLimit(1...4)
                 .font(.system(size: 14))
                 .foregroundColor(.white)
@@ -176,6 +161,11 @@ struct CommentView: View {
                 .padding(.vertical, 8)
                 .background(MinimalDesign.Colors.secondaryBackground)
                 .cornerRadius(18)
+                // 薄い枠線で入力欄を背景から浮かせる
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                )
 
             Button(action: submitComment) {
                 Image(systemName: "arrow.up.circle.fill")
@@ -224,17 +214,8 @@ struct CommentView: View {
         }
     }
 
+    // 相対時刻は既存のTimeFormatter(ja/en対応)を使う
     private func timeAgoText(from date: Date) -> String {
-        let timeInterval = Date().timeIntervalSince(date)
-
-        if timeInterval < 60 {
-            return "たった今"
-        } else if timeInterval < 3600 {
-            return "\(Int(timeInterval / 60))分前"
-        } else if timeInterval < 86400 {
-            return "\(Int(timeInterval / 3600))時間前"
-        } else {
-            return "\(Int(timeInterval / 86400))日前"
-        }
+        TimeFormatter.timeAgoString(from: date)
     }
 }
