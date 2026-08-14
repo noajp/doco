@@ -30,9 +30,6 @@ struct CommentView: View {
                 .padding(.top, 18)
                 .padding(.bottom, 12)
 
-            Divider()
-                .overlay(Color.white.opacity(0.15))
-
             // Comments list
             commentsList
 
@@ -68,6 +65,8 @@ struct CommentView: View {
     private var commentsList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
+                // ヘッダーとの間に余白を取り、最初のコメントを少し下から始める
+                Color.clear.frame(height: 12)
                 let comments = visibleComments
 
                 if comments.isEmpty {
