@@ -145,12 +145,16 @@ class MapManager: ObservableObject {
     // 処理内容: nearは全投稿、midは上位60件、farは空配列
     //###########################################################################
 
-    /// フォロー中フィルタ適用後の投稿。匿名投稿は投稿者を特定できないため
-    /// フォロー中フィルタでは常に除外される
+    /// フォロー中フィルタ適用後の投稿。自分の投稿は常に含める(一般的な
+    /// フォロー中フィードの挙動)。匿名投稿は投稿者を特定できないため
+    /// フォロー中フィルタでは常に除外される(自分の匿名投稿も同様)
     private var filteredPosts: [Post] {
         guard showFollowingOnly else { return posts }
+        let myId = AuthManager.shared.currentUser?.id.lowercased()
         return posts.filter {
-            !$0.isAnonymous && followingIds.contains($0.authorId.lowercased())
+            guard !$0.isAnonymous else { return false }
+            let author = $0.authorId.lowercased()
+            return followingIds.contains(author) || author == myId
         }
     }
 
