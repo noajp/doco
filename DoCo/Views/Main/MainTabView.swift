@@ -266,7 +266,6 @@ struct MainTabView: View {
             VStack {
                 Spacer()
                 compactTabBar
-                    .padding(.horizontal, 28)
                     .padding(.bottom, 6)
             }
 
@@ -282,74 +281,85 @@ struct MainTabView: View {
         showingFilterPanel || showingCreatePost || showingSearch || showingProfile
     }
 
+    /// バー本体の高さ（通常は細く、機能使用中は少し太く）
+    private var barHeight: CGFloat { isBarEngaged ? 56 : 46 }
+
     private var compactTabBar: some View {
-        VStack(spacing: 0) {
-            // フィルタパネル: 二本線ボタンで開閉し、バーの中で選択する
-            if showingFilterPanel {
+        HStack(spacing: 10) {
+            // メインカプセル: フィルタ・投稿・現在地・プロフィール
+            VStack(spacing: 0) {
+                // フィルタパネル: 二本線ボタンで開閉し、バーの中で選択する
+                if showingFilterPanel {
+                    HStack(spacing: 0) {
+                        followFilterSegment(title: "すべて", isActive: !mapManager.showFollowingOnly) {
+                            mapManager.showFollowingOnly = false
+                            withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                        }
+                        followFilterSegment(title: "フォロー中", isActive: mapManager.showFollowingOnly) {
+                            mapManager.showFollowingOnly = true
+                            withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                        }
+                    }
+                    .padding(.top, 10)
+                    .padding(.horizontal, 12)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+
                 HStack(spacing: 0) {
-                    followFilterSegment(title: "すべて", isActive: !mapManager.showFollowingOnly) {
-                        mapManager.showFollowingOnly = false
-                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                    tabBarButton(isActive: showingFilterPanel || mapManager.showFollowingOnly) {
+                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel.toggle() }
+                    } label: {
+                        filterGlyph
                     }
-                    followFilterSegment(title: "フォロー中", isActive: mapManager.showFollowingOnly) {
-                        mapManager.showFollowingOnly = true
-                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+
+                    tabBarButton(isActive: showingCreatePost) {
+                        if showingFilterPanel {
+                            withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                        }
+                        handleTabSelection(.post)
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 20, weight: .semibold))
+                    }
+
+                    tabBarButton(isActive: false) {
+                        handleTabSelection(.location)
+                    } label: {
+                        Image(systemName: "location.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                    }
+
+                    tabBarButton(isActive: showingProfile) {
+                        handleTabSelection(.profile)
+                    } label: {
+                        Image(systemName: "person.fill")
+                            .font(.system(size: 18, weight: .semibold))
                     }
                 }
-                .padding(.top, 10)
-                .padding(.horizontal, 10)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .frame(height: barHeight)
+                .padding(.horizontal, 6)
             }
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+            )
 
-            HStack(spacing: 0) {
-                tabBarButton(isActive: showingFilterPanel || mapManager.showFollowingOnly) {
-                    withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel.toggle() }
-                } label: {
-                    filterGlyph
-                }
-
-                tabBarButton(isActive: showingCreatePost) {
-                    if showingFilterPanel {
-                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
-                    }
-                    handleTabSelection(.post)
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 19, weight: .medium))
-                }
-
-                tabBarButton(isActive: false) {
-                    handleTabSelection(.location)
-                } label: {
-                    Image(systemName: "location.fill")
-                        .font(.system(size: 17, weight: .medium))
-                }
-
-                tabBarButton(isActive: showingProfile) {
-                    handleTabSelection(.profile)
-                } label: {
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 17, weight: .medium))
-                }
-
-                tabBarButton(isActive: showingSearch) {
-                    handleTabSelection(.search)
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 17, weight: .medium))
-                }
+            // 検索は丸ボタンで分離（旧ネイティブバーの造形を踏襲）
+            Button {
+                handleTabSelection(.search)
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(showingSearch ? .white : .white.opacity(0.75))
+                    .frame(width: barHeight, height: barHeight)
+                    .contentShape(Circle())
             }
-            // 通常は細く、機能使用中は少し太く
-            .frame(height: isBarEngaged ? 54 : 42)
+            .buttonStyle(PlainButtonStyle())
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 0.5))
         }
-        .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(MinimalDesign.Colors.background.opacity(0.94))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.white.opacity(0.16), lineWidth: 1)
-        )
+        .environment(\.colorScheme, .dark)
         .animation(.easeInOut(duration: 0.2), value: isBarEngaged)
     }
 
@@ -360,8 +370,9 @@ struct MainTabView: View {
     ) -> some View {
         Button(action: action) {
             label()
-                .foregroundColor(isActive ? .white : .white.opacity(0.55))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundColor(isActive ? .white : .white.opacity(0.75))
+                .frame(width: 56)
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
