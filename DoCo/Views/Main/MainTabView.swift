@@ -32,6 +32,8 @@ struct MainTabView: View {
     @State private var showingLocationAlert = false
     // タブバーのフィルタ(二本線)パネルの開閉
     @State private var showingFilterPanel = false
+    // タブバーのプロフィールボタンに出す自分のアバターURL(未設定ならnil)
+    @State private var ownAvatarUrl: String?
     // プロフィールのNavigationStackがルート表示中か（設定等をプッシュ中はfalse）。
     // オーバーレイの戻るボタンをルートでのみ表示するために使う。
     @State private var profileAtRoot = true
@@ -137,6 +139,12 @@ struct MainTabView: View {
                 selectedUserIdForProfile = nil
             }
         }
+        .onChange(of: showingProfile) { _, isShowing in
+            // プロフィール画面でアバターを変更した可能性があるため閉じたら再取得
+            if !isShowing {
+                Task { await loadOwnAvatar() }
+            }
+        }
         .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
             if !isAuthenticated {
                 self.showingCreatePost = false
@@ -152,6 +160,7 @@ struct MainTabView: View {
         .onAppear {
             Task { await blockService.loadBlockedUsers() }
             Task { await notificationService.loadUnreadCount() }
+            Task { await loadOwnAvatar() }
             locationManager.startLocationServices()
 
             #if DEBUG
@@ -308,6 +317,13 @@ struct MainTabView: View {
             }
 
             HStack(spacing: 0) {
+                // プロフィール(一番左)。写真設定時はアバターに置き換わる
+                tabBarButton(isActive: showingProfile) {
+                    handleTabSelection(.profile)
+                } label: {
+                    profileTabIcon
+                }
+
                 tabBarButton(isActive: showingFilterPanel || mapManager.showFollowingOnly) {
                     withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel.toggle() }
                 } label: {
@@ -328,13 +344,6 @@ struct MainTabView: View {
                     handleTabSelection(.location)
                 } label: {
                     Image(systemName: "location.fill")
-                        .font(.system(size: 14, weight: .medium))
-                }
-
-                tabBarButton(isActive: showingProfile) {
-                    handleTabSelection(.profile)
-                } label: {
-                    Image(systemName: "person.fill")
                         .font(.system(size: 14, weight: .medium))
                 }
 
@@ -365,6 +374,50 @@ struct MainTabView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
+    }
+
+    /// プロフィールタブのアイコン: アバター写真があれば丸写真、無ければ人型
+    private var profileTabIcon: some View {
+        Group {
+            if let urlString = ownAvatarUrl, let url = URL(string: urlString) {
+                AsyncImage(url: url) { phase in
+                    if case .success(let image) = phase {
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        Image(systemName: "person.fill")
+                            .font(.system(size: 14, weight: .medium))
+                    }
+                }
+                .frame(width: 24, height: 24)
+                .clipShape(Circle())
+            } else {
+                Image(systemName: "person.fill")
+                    .font(.system(size: 14, weight: .medium))
+            }
+        }
+    }
+
+    /// タブバー用に自分のアバターURLを取得(未設定・未ログインならnil)
+    private func loadOwnAvatar() async {
+        guard let userId = authManager.currentUser?.id else {
+            ownAvatarUrl = nil
+            return
+        }
+        struct AvatarRow: Decodable { let avatar_url: String? }
+        do {
+            let result = try await supabase
+                .from("profiles")
+                .select("avatar_url")
+                .eq("id", value: userId.lowercased())
+                .limit(1)
+                .execute()
+            let rows = try JSONDecoder().decode([AvatarRow].self, from: result.data)
+            ownAvatarUrl = rows.first?.avatar_url
+        } catch {
+            SecureLogger.shared.error("Failed to load own avatar for tab bar: \(error.localizedDescription)")
+        }
     }
 
     /// フィルタボタンの「二本線」グリフ。フォロー中フィルタON中は下にドットを出す
@@ -658,7 +711,7 @@ private struct TabBarGlass: ViewModifier {
             // 薄い黒ティント: 白い投稿カードの上でも白アイコンが読めるように
             // しつつ、Liquid Glassの透明感・屈折は保つ
             content
-                .glassEffect(.regular.tint(Color.black.opacity(0.35)).interactive(), in: Capsule())
+                .glassEffect(.regular.interactive(), in: Capsule())
         } else {
             content
                 .background(.ultraThinMaterial, in: Capsule())
