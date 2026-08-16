@@ -196,8 +196,9 @@ struct PostPin: View {
         let commentCount = commentService.getCommentCount(for: post.id)
 
         // カウントの有無でアイコン位置がズレないよう、各アクションは固定幅の
-        // スロットに左寄せし、カウントは0のとき透明で場所だけ確保する
-        return HStack(spacing: 8) {
+        // スロットに左寄せし、カウントは0のとき透明で場所だけ確保する。
+        // 幅は最大表記(1.2k)が収まる値にしてある
+        return HStack(spacing: 0) {
             // Like button
             Button {
                 if let userId = authManager.currentUser?.id {
@@ -208,12 +209,12 @@ struct PostPin: View {
                     Image(systemName: likeService.isLiked(post.id) ? "heart.fill" : "heart")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(likeService.isLiked(post.id) ? .red.opacity(0.85) : textSecondary)
-                    Text("\(likeCount)")
+                    Text(CountFormatter.abbreviated(likeCount))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(textSecondary)
                         .opacity(likeCount > 0 ? 1 : 0)
                 }
-                .frame(width: 34, alignment: .leading)
+                .frame(width: 36, alignment: .leading)
             }
             .buttonStyle(PlainButtonStyle())
 
@@ -226,12 +227,12 @@ struct PostPin: View {
                     Image(systemName: "message")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(textSecondary)
-                    Text("\(commentCount)")
+                    Text(CountFormatter.abbreviated(commentCount))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(textSecondary)
                         .opacity(commentCount > 0 ? 1 : 0)
                 }
-                .frame(width: 34, alignment: .leading)
+                .frame(width: 36, alignment: .leading)
             }
             .buttonStyle(PlainButtonStyle())
 
