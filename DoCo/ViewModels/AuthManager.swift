@@ -356,6 +356,8 @@ class AuthManager: AuthServiceProtocol {
             homeCountry: resolvedHomeCountry
         )
         isAuthenticated = true
+        // このユーザー宛にプッシュが届くよう、端末トークンを紐づけ直す
+        Task { await PushNotificationService.shared.syncTokenAfterSignIn() }
         SecureLogger.shared.authEvent("sign_in_completed", userID: user.id.uuidString)
     }
 
@@ -433,9 +435,17 @@ class AuthManager: AuthServiceProtocol {
         logger.info("Sign out attempt")
 
         do {
+            // トークン削除はRLSで認証が必要なため、サインアウトより先に行う
+            // (残すと次にこの端末を使う別ユーザーへ前ユーザー宛の通知が届く)
+            await PushNotificationService.shared.removeTokenFromServer()
+
             try await (await supabase).auth.signOut()
             currentUser = nil
             isAuthenticated = false
+            // 別ユーザーで再ログインしたとき前ユーザーのいいね/コメントの
+            // キャッシュが表示されないようにクリアする
+            LikeService.shared.reset()
+            CommentService.shared.reset()
             logger.info("Sign out successful")
         } catch {
             logger.error("Sign out failed: \(error.localizedDescription)")
@@ -757,6 +767,14 @@ class AuthManager: AuthServiceProtocol {
 
         guard ProcessInfo.processInfo.environment["DOCO_DEV_AUTH"] == "1" else {
             logger.info("Development auth skipped (set DOCO_DEV_AUTH=1 to enable)")
+            return
+        }
+
+        // 本物のセッションでログイン済みなら絶対に上書きしない。
+        // 以前は上書きが起き、currentUser.id と auth.uid() がズレて
+        // いいね等のRLS付きINSERTが全て403になった（2026-08-14に実発生）
+        guard !isAuthenticated else {
+            logger.info("Dev auth skipped: real authenticated session is active")
             return
         }
 

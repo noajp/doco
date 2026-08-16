@@ -23,6 +23,11 @@ struct PostPin: View {
     // システム外観に追従したカード配色（ダーク=黒地に白文字 / ライト=白地に黒文字）
     // 透け感ゼロの完全不透明。ダークは真っ黒ではなくアプリ背景と同じ #121212
     private var bubbleFill: Color { colorScheme == .dark ? MinimalDesign.Colors.background : Color.white }
+    /// フォロー中ユーザーはアバターに青リングを付けて示す(ストーリーリング方式)
+    private static let friendRing = LinearGradient(
+        colors: [Color(red: 0.35, green: 0.80, blue: 1.0), Color(red: 0.25, green: 0.45, blue: 1.0)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
     private var bubbleStroke: Color { colorScheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12) }
     private var textPrimary: Color { colorScheme == .dark ? .white : .black }
     private var textSecondary: Color { colorScheme == .dark ? Color.white.opacity(0.5) : Color.black.opacity(0.5) }
@@ -32,8 +37,15 @@ struct PostPin: View {
     private let bottomPadding: CGFloat = 0
     private let cardCornerRadius: CGFloat = 8
     let post: Post
+    /// 投稿者がフォロー中のユーザーか（吹き出しを青枠にする）
+    var isFriend: Bool = false
     let onTap: () -> Void
     @EnvironmentObject var authManager: AuthManager
+    // Map annotation内は環境が伝播しない場所があるため、環境注入ではなく
+    // シングルトンを直接観測する（MapContentViewの明示注入と同じ理由）
+    @ObservedObject private var likeService = LikeService.shared
+    @ObservedObject private var commentService = CommentService.shared
+    @State private var showingComments = false
     @State private var showingUserProfile = false
     @State private var showingImageViewer = false
     @State private var showingDeleteAlert = false
@@ -175,6 +187,59 @@ struct PostPin: View {
     }
 
 
+    //###########################################################################
+    // MARK: - Action Bar (Like + Comment)
+    //###########################################################################
+
+    private var actionBar: some View {
+        let likeCount = likeService.getLikeCount(for: post.id)
+        let commentCount = commentService.getCommentCount(for: post.id)
+
+        // カウントの有無でアイコン位置がズレないよう、各アクションは固定幅の
+        // スロットに左寄せし、カウントは0のとき透明で場所だけ確保する
+        return HStack(spacing: 8) {
+            // Like button
+            Button {
+                if let userId = authManager.currentUser?.id {
+                    likeService.toggleLike(for: post, userId: userId)
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: likeService.isLiked(post.id) ? "heart.fill" : "heart")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(likeService.isLiked(post.id) ? .red.opacity(0.85) : textSecondary)
+                    Text("\(likeCount)")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(textSecondary)
+                        .opacity(likeCount > 0 ? 1 : 0)
+                }
+                .frame(width: 34, alignment: .leading)
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            // Comment button
+            Button {
+                showingComments = true
+            } label: {
+                HStack(spacing: 3) {
+                    // 丸みのあるiMessage風の吹き出し（bubble.rightは角張って見える）
+                    Image(systemName: "message")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(textSecondary)
+                    Text("\(commentCount)")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(textSecondary)
+                        .opacity(commentCount > 0 ? 1 : 0)
+                }
+                .frame(width: 34, alignment: .leading)
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+    }
+
     var body: some View {
         let hasImage = PostPinUtilities.hasImageContent(post)
         let isPhotoOnly = PostPinUtilities.isPhotoOnly(post)
@@ -309,6 +374,14 @@ struct PostPin: View {
                                 }
                             }
                         )
+                        // フォロー中ユーザーはアバターに細い青グラデのリング
+                        .overlay {
+                            if isFriend {
+                                Circle()
+                                    .stroke(Self.friendRing, lineWidth: 1.6)
+                                    .frame(width: 22.5, height: 22.5)
+                            }
+                        }
                         .onTapGesture {
                             showingUserProfile = true
                         }
@@ -360,6 +433,13 @@ struct PostPin: View {
                     .padding(.bottom, 8)
             }
 
+            // MARK: - Action Bar (Like + Comment) - Hidden for anonymous posts
+            if !post.isAnonymous {
+                actionBar
+                    .padding(.top, post.text.isEmpty ? 2 : 0)
+                    .padding(.bottom, 6)
+            }
+
             }  // Close VStack
             // 高さは指定せずコンテンツに合わせて自動サイズにする。以前は
             // 手計算の cardHeight を固定指定していたため、実際のレイアウトと
@@ -395,7 +475,24 @@ struct PostPin: View {
                 }
             }
         }
-        .onAppear {
+        .task {
+            // loadedPostIds側で重複ロードは弾かれるため、ピンごとの呼び出しでも
+            // 表示済み投稿の再クエリは発生しない
+            await likeService.loadLikes(for: [post], userId: authManager.currentUser?.id)
+            await commentService.loadCommentCounts(for: [post])
+        }
+        .sheet(isPresented: $showingComments) {
+            CommentView(post: post)
+                .environmentObject(CommentService.shared)
+                .environmentObject(authManager)
+                .environmentObject(BlockService.shared)
+                // Map annotation内はルートのenvironmentObjectが届かないため、
+                // CommentView内のReportViewが要求するReportServiceも明示注入
+                // （欠けると通報画面を開いた瞬間にクラッシュする）
+                .environmentObject(ReportService.shared)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(MinimalDesign.Colors.background)
         }
         .fullScreenCover(isPresented: $showingUserProfile) {
             let _ = SecureLogger.shared.info("PostPin: Opening profile - authorName: \(post.authorName), authorId: \(post.authorId)")
@@ -424,6 +521,8 @@ struct PostPin: View {
         }
         .sheet(isPresented: $showingReport) {
             ReportView(targetType: "post", targetId: post.id.uuidString)
+                // annotation内はルート環境が届かない: ReportServiceを明示注入
+                .environmentObject(ReportService.shared)
         }
         .confirmationDialog("Post Options", isPresented: $showingPostOptions) {
             if let currentId = authManager.currentUser?.id,

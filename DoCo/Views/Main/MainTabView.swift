@@ -30,9 +30,13 @@ struct MainTabView: View {
     @State private var searchDetent: PresentationDetent = .height(120)
     @State private var isResettingTab = false
     @State private var showingLocationAlert = false
-    // プロフィールのNavigationStackがルート表示中か（設定等をプッシュ中はfalse）。
-    // オーバーレイの戻るボタンをルートでのみ表示するために使う。
-    @State private var profileAtRoot = true
+    // タブバーのフィルタ(二本線)パネルの開閉
+    @State private var showingFilterPanel = false
+    // タブバーのプロフィールボタンに出す自分のアバターURL(未設定ならnil)
+    @State private var ownAvatarUrl: String?
+    // プッシュ通知タップからの遷移
+    @ObservedObject private var pushService = PushNotificationService.shared
+    @State private var routedPost: Post?
 
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
@@ -44,10 +48,8 @@ struct MainTabView: View {
             // プロフィール設定中またはプロフィール設定待ちの場合はスプラッシュ画面を表示
             if showingProfileSetup || authManager.pendingProfileSetupSession != nil {
                 splashView
-            } else if #available(iOS 26.0, *) {
-                ios26Content
             } else {
-                legacyContent
+                mainContent
             }
         }
         .alert("Location Services", isPresented: $showingLocationAlert) {
@@ -76,7 +78,9 @@ struct MainTabView: View {
                 selectedUserIdForProfile: $selectedUserIdForProfile
             )
             .presentationDetents([.height(120), .medium, .large], selection: $searchDetent)
-            .presentationDragIndicator(.visible)
+            // インジケータはシート内に自前描画する(システムのものはデテントに
+            // よって余白の取り方が変わり、検索欄の位置がズレて見えるため)
+            .presentationDragIndicator(.hidden)
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             .presentationCornerRadius(20)
             // Opaque dark sheet so the white search UI stays readable over the map.
@@ -137,6 +141,28 @@ struct MainTabView: View {
                 selectedUserIdForProfile = nil
             }
         }
+        .onChange(of: showingProfile) { _, isShowing in
+            // プロフィール画面でアバターを変更した可能性があるため閉じたら再取得
+            if !isShowing {
+                Task { await loadOwnAvatar() }
+            }
+        }
+        // MARK: - Push notification tap routing
+        .onChange(of: pushService.pendingRoute) { _, route in
+            guard let route else { return }
+            handlePushRoute(route)
+            pushService.pendingRoute = nil
+        }
+        .fullScreenCover(item: $routedPost) { post in
+            PostDetailView(
+                post: post,
+                isPresented: Binding(
+                    get: { routedPost != nil },
+                    set: { if !$0 { routedPost = nil } }
+                )
+            )
+            .environmentObject(authManager)
+        }
         .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
             if !isAuthenticated {
                 self.showingCreatePost = false
@@ -152,6 +178,15 @@ struct MainTabView: View {
         .onAppear {
             Task { await blockService.loadBlockedUsers() }
             Task { await notificationService.loadUnreadCount() }
+            Task { await loadOwnAvatar() }
+            // プッシュ通知: 初回は許可ダイアログ、以降は静かに再登録
+            Task {
+                if authManager.isAuthenticated {
+                    await pushService.requestAuthorizationAndRegister()
+                }
+            }
+            // 青枠(友達ピン)判定のためフィルタ未使用時もフォローIDを読み込む
+            Task { await mapManager.refreshFollowingIds() }
             locationManager.startLocationServices()
 
             #if DEBUG
@@ -241,74 +276,212 @@ struct MainTabView: View {
         .ignoresSafeArea(.all)
     }
 
-    // MARK: - iOS 26+ Native TabView (Liquid Glass自動適用)
+    private func followFilterSegment(title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(isActive ? .black : .white.opacity(0.7))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule().fill(isActive ? Color.white : Color.clear)
+                )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
 
-    @available(iOS 26.0, *)
-    private var ios26Content: some View {
+    // MARK: - Main Content (custom compact tab bar; all iOS versions)
+    // ネイティブTabViewはバーの高さ変更や任意ボタンの追加ができないため、
+    // 細身のカスタムバーに統一（フィルタ二本線ボタン内蔵、使用中は太くなる）
+
+    private var mainContent: some View {
         ZStack {
-            TabView(selection: Binding(
-                get: { selectedTab },
-                set: { newValue in
-                    selectedTab = newValue
-                    handleTabSelection(newValue)
-                }
-            )) {
-                Tab(value: TabType.search, role: .search) {
-                    mapView
-                } label: {
-                    Label("Search", systemImage: "magnifyingglass")
-                }
+            mapView
 
-                Tab(value: TabType.post) {
-                    mapView
-                } label: {
-                    Label("Post", systemImage: "plus")
-                }
-
-                Tab(value: TabType.location) {
-                    mapView
-                } label: {
-                    Label("Location", systemImage: "location.fill")
-                }
-
-                Tab(value: TabType.profile) {
-                    mapView
-                } label: {
-                    Label("Profile", systemImage: "person.fill")
-                }
+            VStack {
+                Spacer()
+                compactTabBar
+                    .padding(.bottom, 6)
             }
-            .ignoresSafeArea(.keyboard)
 
             overlayViews
         }
+        .ignoresSafeArea(.keyboard)
     }
 
-    // MARK: - Legacy (pre-iOS 26)
+    // MARK: - Compact Tab Bar
 
-    private var legacyContent: some View {
-        GeometryReader { proxy in
-            let safeInsets = proxy.safeAreaInsets
+    /// タブバー由来の機能を使用中か（使用中はバーを少し太くする）
+    private var isBarEngaged: Bool {
+        showingFilterPanel || showingCreatePost || showingSearch || showingProfile
+    }
 
-            ZStack {
-                mapView
+    /// バー本体の高さ（通常は細く、機能使用中は少し太く）
+    private var barHeight: CGFloat { isBarEngaged ? 50 : 40 }
 
-                // Tab bar
-                LiquidGlassBottomTabBar(
-                    onSearchTapped: { handleTabSelection(.search) },
-                    onProfileTapped: { handleTabSelection(.profile) },
-                    onPostTapped: { handleTabSelection(.post) },
-                    onLocationTapped: { handleTabSelection(.location) }
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: .trailing, vertical: .bottom))
-                .padding(.horizontal, max(safeInsets.leading, max(safeInsets.trailing, 0)) + 20)
-                .padding(.bottom, 0)
-
-                // Overlays
-                overlayViews
+    // プロフィール画面のツールバーピル（iOS 26ネイティブのグルーピング）と
+    // 同じ造形: 小さめアイコン・タイトな間隔・ガラスのカプセル+薄い縁取り。
+    // ネイティブのToolbarItemそのものは高さ固定でバー内フィルタ展開が
+    // できないため、見た目だけを忠実に再現したカスタム実装にしている
+    private var compactTabBar: some View {
+        VStack(spacing: 0) {
+            // フィルタパネル: 二本線ボタンで開閉し、バーの中で選択する
+            if showingFilterPanel {
+                HStack(spacing: 0) {
+                    followFilterSegment(title: "すべて", isActive: !mapManager.showFollowingOnly) {
+                        mapManager.showFollowingOnly = false
+                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                    }
+                    followFilterSegment(title: "フォロー中", isActive: mapManager.showFollowingOnly) {
+                        mapManager.showFollowingOnly = true
+                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                    }
+                }
+                .padding(.top, 8)
+                .padding(.horizontal, 12)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            .ignoresSafeArea(.keyboard)
+
+            HStack(spacing: 0) {
+                tabBarButton(isActive: showingFilterPanel || mapManager.showFollowingOnly) {
+                    withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel.toggle() }
+                } label: {
+                    filterGlyph
+                }
+
+                tabBarButton(isActive: showingCreatePost) {
+                    if showingFilterPanel {
+                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
+                    }
+                    handleTabSelection(.post)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .medium))
+                }
+
+                tabBarButton(isActive: false) {
+                    handleTabSelection(.location)
+                } label: {
+                    Image(systemName: "location.fill")
+                        .font(.system(size: 14, weight: .medium))
+                }
+
+                tabBarButton(isActive: showingSearch) {
+                    handleTabSelection(.search)
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .medium))
+                }
+
+                // プロフィール(一番右)。写真設定時はアバターに置き換わる
+                tabBarButton(isActive: showingProfile) {
+                    handleTabSelection(.profile)
+                } label: {
+                    profileTabIcon
+                }
+            }
+            .frame(height: barHeight)
+            .padding(.horizontal, 8)
+        }
+        .modifier(TabBarGlass())
+        .animation(.easeInOut(duration: 0.2), value: isBarEngaged)
+    }
+
+    private func tabBarButton<Label: View>(
+        isActive: Bool,
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        Button(action: action) {
+            label()
+                .foregroundColor(isActive ? .white : .white.opacity(0.8))
+                .frame(width: 44)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    /// プロフィールタブのアイコン: アバター写真があれば丸写真、無ければ人型
+    private var profileTabIcon: some View {
+        Group {
+            if let urlString = ownAvatarUrl, let url = URL(string: urlString) {
+                AsyncImage(url: url) { phase in
+                    if case .success(let image) = phase {
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        Image(systemName: "person.fill")
+                            .font(.system(size: 14, weight: .medium))
+                    }
+                }
+                .frame(width: 24, height: 24)
+                .clipShape(Circle())
+            } else {
+                Image(systemName: "person.fill")
+                    .font(.system(size: 14, weight: .medium))
+            }
         }
     }
+
+    //###########################################################################
+    // MARK: - Push Route Handling
+    // Overview: フォロー系はそのユーザーのプロフィール、投稿系は投稿詳細へ
+    //###########################################################################
+
+    private func handlePushRoute(_ route: PushNotificationService.Route) {
+        // 通知から来たときは他のオーバーレイを畳んでから遷移する
+        showingSearch = false
+        showingCreatePost = false
+
+        switch route {
+        case .profile(let userId):
+            showingProfile = false
+            selectedUserIdForProfile = userId   // onChangeでプロフィールが開く
+
+        case .post(let postId):
+            Task {
+                guard let post = await PostService.shared.fetchPost(id: postId) else {
+                    SecureLogger.shared.warning("Push route: post not found (deleted or expired)")
+                    return
+                }
+                // 投稿の場所へマップを寄せてから詳細を出す(閉じると現地が見える)
+                mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
+                routedPost = post
+            }
+        }
+    }
+
+    /// タブバー用に自分のアバターURLを取得(未設定・未ログインならnil)
+    private func loadOwnAvatar() async {
+        guard let userId = authManager.currentUser?.id else {
+            ownAvatarUrl = nil
+            return
+        }
+        struct AvatarRow: Decodable { let avatar_url: String? }
+        do {
+            let result = try await supabase
+                .from("profiles")
+                .select("avatar_url")
+                .eq("id", value: userId.lowercased())
+                .limit(1)
+                .execute()
+            let rows = try JSONDecoder().decode([AvatarRow].self, from: result.data)
+            ownAvatarUrl = rows.first?.avatar_url
+        } catch {
+            SecureLogger.shared.error("Failed to load own avatar for tab bar: \(error.localizedDescription)")
+        }
+    }
+
+    /// フィルタボタンの「二本線」グリフ(状態によらず常に二本線)
+    private var filterGlyph: some View {
+        VStack(spacing: 3.5) {
+            Capsule().frame(width: 15, height: 1.8)
+            Capsule().frame(width: 9, height: 1.8)
+        }
+    }
+
 
     // MARK: - Overlay Views
 
@@ -332,35 +505,18 @@ struct MainTabView: View {
                             showingProfile = false
                         }
                         mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
-                    }
-                )
-                    .navigationBarTitleDisplayMode(.inline)
-                    // ルート表示の判定: 設定等をプッシュするとルートのonDisappearが
-                    // 発火し、ポップで戻るとonAppearが発火する
-                    .onAppear { profileAtRoot = true }
-                    .onDisappear { profileAtRoot = false }
-            }
-            // 戻るボタンはツールバーではなく通常のオーバーレイとして重ねる。
-            // ツールバー(leading)にすると、設定画面へのプッシュ→ポップ後に
-            // iOS 26の透明ナビバーでタップが効かず「何回か押さないと戻れない」
-            // 不具合が起きる（TestFlightフィードバック）。通常ビューなら
-            // ナビゲーション遷移状態の影響を受けない。
-            .overlay(alignment: .topLeading) {
-                if profileAtRoot {
-                    Button(action: {
+                    },
+                    // 戻るボタンはネイティブのToolbarItem(leading)として
+                    // TabBarProfileView側で表示する。右上ピルと位置・径が揃い、
+                    // プッシュ時は自動で消える(旧オーバーレイ方式はプッシュ後も
+                    // 残留する不具合があった)
+                    onBack: {
                         withAnimation(.easeInOut(duration: 0.3)) {
                             showingProfile = false
                         }
-                    }) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 40, height: 40)
-                            .background(.ultraThinMaterial, in: Circle())
                     }
-                    .padding(.leading, 16)
-                    .padding(.top, 8)
-                }
+                )
+                    .navigationBarTitleDisplayMode(.inline)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.move(edge: .trailing))
@@ -457,6 +613,7 @@ struct MainTabView: View {
     // MARK: - Tab Selection Handler
 
     private func handleTabSelection(_ tab: TabType) {
+        selectedTab = tab
         switch tab {
         case .search:
             SecureLogger.shared.info("Search button tapped in tab bar")
@@ -576,6 +733,27 @@ extension MainTabView {
         }
 
         return true
+    }
+}
+
+// MARK: - Tab Bar Glass Container
+/// iOS 26では本物のLiquid Glass(.glassEffect)、それ未満はすりガラスで代替。
+/// プロフィール画面のネイティブツールバーピルと同じ素材感になる
+private struct TabBarGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            // 薄い黒ティント: 白い投稿カードの上でも白アイコンが読めるように
+            // しつつ、Liquid Glassの透明感・屈折は保つ
+            // Clearバリアント: Regularの白いフロスト(白濁)を避け、
+            // プロフィール右上のピンと同等の「素通し」感にする
+            content
+                .glassEffect(.clear.interactive(), in: Capsule())
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.75))
+                .environment(\.colorScheme, .dark)
+        }
     }
 }
 

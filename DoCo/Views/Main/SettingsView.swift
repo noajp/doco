@@ -10,6 +10,7 @@ struct SettingsView: View {
     @Binding var showingAuth: Bool
     @EnvironmentObject var authManager: AuthManager
     @EnvironmentObject var appSettings: AppSettings
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
@@ -20,6 +21,16 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         NavigationLink(destination: AccountSettingsView()) {
                             SettingsRow(icon: "person.circle", title: "Account Settings")
+                        }
+                    }
+                }
+
+                // Notifications Section
+                if authManager.isAuthenticated {
+                    SectionHeader(title: "Notifications")
+                    VStack(alignment: .leading, spacing: 0) {
+                        NavigationLink(destination: NotificationSettingsView()) {
+                            SettingsRow(icon: "bell.circle", title: "Notification Settings")
                         }
                     }
                 }
@@ -123,6 +134,18 @@ struct SettingsView: View {
         .background(MinimalDesign.Colors.background)
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+        // システム標準の戻るボタンはiOS 26だと大きいため、
+        // プロフィール右上のピルと同サイズ感の小さな＜に置き換える
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: { dismiss() }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                }
+            }
+        }
     }
 }
 

@@ -1,0 +1,203 @@
+//======================================================================
+// MARK: - PushNotificationService.swift
+// Purpose: APNs registration, token storage and notification tap routing
+// Path: DoCo/Repositories/PushNotificationService.swift
+//======================================================================
+
+import Foundation
+import Combine
+import UIKit
+import UserNotifications
+import Supabase
+
+@MainActor
+final class PushNotificationService: NSObject, ObservableObject {
+    static let shared = PushNotificationService()
+
+    //###########################################################################
+    // MARK: - Routing
+    // 通知タップ時の遷移先。MainTabViewがこれを監視して画面を開く
+    //###########################################################################
+
+    enum Route: Equatable {
+        case profile(userId: String)
+        case post(postId: String)
+    }
+
+    @Published var pendingRoute: Route?
+    @Published private(set) var isAuthorized = false
+
+    private let logger = SecureLogger.shared
+    /// APNsから受け取った最新トークン。サインイン完了前に届いた場合に備えて保持する
+    private var latestDeviceToken: String?
+
+    private override init() {
+        super.init()
+    }
+
+    //###########################################################################
+    // MARK: - Registration
+    // Overview: 許可を求めてAPNsに登録する。既に許可済みなら黙って再登録のみ
+    //###########################################################################
+
+    func requestAuthorizationAndRegister() async {
+        let center = UNUserNotificationCenter.current()
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+            isAuthorized = granted
+            guard granted else {
+                logger.info("Push notifications not authorized by user")
+                return
+            }
+            UIApplication.shared.registerForRemoteNotifications()
+        } catch {
+            logger.error("Push authorization failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// 既に許可済みの場合だけ再登録する(起動ごとにダイアログを出さない)
+    func registerIfAlreadyAuthorized() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        isAuthorized = settings.authorizationStatus == .authorized ||
+                       settings.authorizationStatus == .provisional
+        guard isAuthorized else { return }
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    //###########################################################################
+    // MARK: - Device Token
+    //###########################################################################
+
+    func didRegister(deviceToken: Data) {
+        let token = deviceToken.map { String(format: "%02x", $0) }.joined()
+        latestDeviceToken = token
+        Task { await saveTokenToServer(token) }
+    }
+
+    func didFailToRegister(error: Error) {
+        logger.error("APNs registration failed: \(error.localizedDescription)")
+    }
+
+    /// サインイン直後など、ユーザーが確定したタイミングで再保存する
+    func syncTokenAfterSignIn() async {
+        guard let token = latestDeviceToken else {
+            await registerIfAlreadyAuthorized()
+            return
+        }
+        await saveTokenToServer(token)
+    }
+
+    private func saveTokenToServer(_ token: String) async {
+        do {
+            // user_idはRLS(user_id = auth.uid())と絶対にズレないようセッションから取る
+            let session = try await supabase.auth.session
+            let userId = session.user.id.uuidString.lowercased()
+
+            #if DEBUG
+            let environment = "sandbox"   // Xcodeのdevelopmentビルドはsandbox APNs
+            #else
+            let environment = "production"
+            #endif
+
+            let payload: [String: AnyJSON] = [
+                "user_id": .string(userId),
+                "token": .string(token),
+                "platform": .string("ios"),
+                "environment": .string(environment),
+                "updated_at": .string(ISO8601DateFormatter().string(from: Date()))
+            ]
+
+            try await supabase
+                .from("device_tokens")
+                .upsert(payload, onConflict: "token")
+                .execute()
+
+            logger.info("Device token registered for push notifications")
+        } catch {
+            logger.error("Failed to save device token: \(error.localizedDescription)")
+        }
+    }
+
+    /// サインアウト時に端末のトークンを削除する(次のユーザーに通知が飛ばないように)
+    func removeTokenFromServer() async {
+        guard let token = latestDeviceToken else { return }
+        do {
+            try await supabase
+                .from("device_tokens")
+                .delete()
+                .eq("token", value: token)
+                .execute()
+            logger.info("Device token removed on sign out")
+        } catch {
+            logger.error("Failed to remove device token: \(error.localizedDescription)")
+        }
+    }
+
+    //###########################################################################
+    // MARK: - Badge
+    //###########################################################################
+
+    func updateBadge(count: Int) {
+        UNUserNotificationCenter.current().setBadgeCount(count) { [weak self] error in
+            if let error {
+                Task { @MainActor in
+                    self?.logger.error("Failed to set badge: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    //###########################################################################
+    // MARK: - Payload → Route
+    //###########################################################################
+
+    private func route(from userInfo: [AnyHashable: Any]) -> Route? {
+        let type = userInfo["type"] as? String
+        switch type {
+        case "follow", "follow_request", "follow_accepted":
+            if let actorId = userInfo["actor_id"] as? String, !actorId.isEmpty {
+                return .profile(userId: actorId)
+            }
+        case "like", "comment", "new_post":
+            if let postId = userInfo["post_id"] as? String, !postId.isEmpty {
+                return .post(postId: postId)
+            }
+            // 投稿が既に削除されている場合は相手のプロフィールへ逃がす
+            if let actorId = userInfo["actor_id"] as? String, !actorId.isEmpty {
+                return .profile(userId: actorId)
+            }
+        default:
+            return nil
+        }
+        return nil
+    }
+}
+
+//###############################################################################
+// MARK: - UNUserNotificationCenterDelegate
+//###############################################################################
+
+extension PushNotificationService: UNUserNotificationCenterDelegate {
+
+    /// アプリ表示中でもバナーを出す(マップを見ている最中の通知に気付けるように)
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .sound, .badge]
+    }
+
+    /// 通知タップ: ペイロードから遷移先を決めてMainTabViewに渡す
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let userInfo = response.notification.request.content.userInfo
+        await MainActor.run {
+            if let route = self.route(from: userInfo) {
+                self.pendingRoute = route
+            }
+            Task { await NotificationService.shared.loadUnreadCount() }
+        }
+    }
+}

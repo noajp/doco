@@ -20,6 +20,9 @@ struct TabBarProfileView: View {
     let userId: String? // If nil, shows current user's profile
     @Binding var selectedUserIdForProfile: String?
     var onNavigateToPost: ((Post) -> Void)?
+    /// タブバーのプロフィールオーバーレイから表示された場合の「閉じる」動作。
+    /// 指定時はナビバー左に戻るボタン(ToolbarItem)を表示する
+    var onBack: (() -> Void)?
 
     @StateObject private var viewModel: MyPageViewModel
     @EnvironmentObject var authManager: AuthManager
@@ -55,10 +58,11 @@ struct TabBarProfileView: View {
     // Processing: Set userId → Configure ViewModel auto-load based on context
     //###########################################################################
 
-    init(userId: String? = nil, selectedUserIdForProfile: Binding<String?> = .constant(nil), onNavigateToPost: ((Post) -> Void)? = nil) {
+    init(userId: String? = nil, selectedUserIdForProfile: Binding<String?> = .constant(nil), onNavigateToPost: ((Post) -> Void)? = nil, onBack: (() -> Void)? = nil) {
         self.userId = userId
         self._selectedUserIdForProfile = selectedUserIdForProfile
         self.onNavigateToPost = onNavigateToPost
+        self.onBack = onBack
 
         // IMPORTANT: Prevent auto-loading when viewing another user's profile
         // If userId is provided, we'll manually load that user's data
@@ -244,6 +248,18 @@ struct TabBarProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
+            // タブバー経由の表示時のみ「閉じる」戻るボタンを出す。
+            // ToolbarItemなので右上ピルと位置・サイズ・素材が揃い、
+            // 画面プッシュ時にはシステムが自動で隠す
+            if let onBack {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+                }
+            }
             if isOwnProfile {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 14) {

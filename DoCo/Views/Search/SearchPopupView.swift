@@ -15,6 +15,13 @@ struct SearchPopupView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // 自前のグラバー: システムのドラッグインジケータはデテントによって
+            // 余白が変わるため、非表示にしてここで固定位置に描く
+            Capsule()
+                .fill(Color.white.opacity(0.3))
+                .frame(width: 36, height: 5)
+                .padding(.top, 10)
+
             // Search field
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
@@ -45,7 +52,8 @@ struct SearchPopupView: View {
             .padding(.vertical, 12)
             .modifier(SearchBarGlassModifier())
             .padding(.horizontal, 16)
-            .padding(.top, 12)
+            // グラバーとの間隔(グラバー10+5+ここ18=上辺から常に一定)
+            .padding(.top, 18)
             .padding(.bottom, 16)
 
             // Content
@@ -174,7 +182,7 @@ struct SearchBarGlassModifier: ViewModifier {
             selectedUserIdForProfile: .constant(nil)
         )
         .presentationDetents([.height(88), .medium, .large])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationBackground(MinimalDesign.Colors.background)
         .presentationCornerRadius(20)

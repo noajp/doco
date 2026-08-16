@@ -305,6 +305,8 @@ struct AppNotification: Identifiable {
             return "\(actorName) accepted your follow request"
         case .like:
             return "\(actorName) liked your post"
+        case .comment:
+            return "\(actorName) commented on your post"
         }
     }
 
@@ -316,6 +318,8 @@ struct AppNotification: Identifiable {
             return "person.badge.clock"
         case .like:
             return "heart.fill"
+        case .comment:
+            return "message.fill"
         }
     }
 
@@ -331,6 +335,7 @@ enum NotificationType: String, Codable {
     case follow_request
     case follow_accepted
     case like
+    case comment
 }
 
 // MARK: - ViewModel

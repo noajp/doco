@@ -84,7 +84,8 @@ class PostService: ObservableObject {
         }
     }
 
-    private func getFollowingIds(userId: String) async -> Set<String> {
+    // internal: MapManagerのフォロー中フィルタでも使用する
+    func getFollowingIds(userId: String) async -> Set<String> {
         do {
             let response = try await supabaseClient
                 .from("follows")
@@ -99,6 +100,70 @@ class PostService: ObservableObject {
         } catch {
             secureLogger.error("Failed to fetch following ids: \(error.localizedDescription)")
             return []
+        }
+    }
+
+    //###########################################################################
+    // MARK: - Single Post Fetch
+    // Function: fetchPost
+    // Overview: 通知タップからの遷移用に、投稿1件を取得する
+    // Processing: posts_feed を id で引く(匿名投稿は投稿者がマスクされたまま返る)
+    //###########################################################################
+
+    func fetchPost(id: String) async -> Post? {
+        guard let uuid = UUID(uuidString: id) else { return nil }
+        do {
+            let response = try await supabaseClient
+                .from("posts_feed")
+                .select("id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at,display_name,avatar_url,userid")
+                .eq("id", value: uuid.uuidString)
+                .limit(1)
+                .execute()
+
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+
+            struct Row: Decodable {
+                let id: UUID
+                let user_id: UUID
+                let content: String
+                let image_url: String?
+                let location_name: String?
+                let latitude: Double
+                let longitude: Double
+                let is_public: Bool?
+                let is_anonymous: Bool?
+                let created_at: Date
+                let expires_at: Date?
+                let display_name: String?
+                let avatar_url: String?
+                let userid: String?
+            }
+
+            guard let row = try decoder.decode([Row].self, from: response.data).first else {
+                return nil
+            }
+
+            let isAnonymous = row.is_anonymous ?? false
+            return Post(
+                id: row.id,
+                createdAt: row.created_at,
+                expiresAt: row.expires_at,
+                location: CLLocationCoordinate2D(latitude: row.latitude, longitude: row.longitude),
+                locationName: row.location_name,
+                imageData: nil,
+                imageUrl: row.image_url,
+                text: row.content,
+                authorName: isAnonymous ? "匿名ユーザー" : (row.display_name ?? "Unknown User"),
+                authorId: isAnonymous ? "anonymous" : row.user_id.uuidString,
+                authorUserId: isAnonymous ? nil : row.userid,
+                isPublic: row.is_public ?? true,
+                isAnonymous: isAnonymous,
+                authorAvatarUrl: isAnonymous ? nil : row.avatar_url
+            )
+        } catch {
+            secureLogger.error("Failed to fetch post for notification: \(error.localizedDescription)")
+            return nil
         }
     }
 

@@ -25,6 +25,8 @@ class NotificationService: ObservableObject {
     func loadUnreadCount() async {
         let count = await SupabaseService.shared.getUnreadNotificationCount()
         unreadCount = count
+        // アプリアイコンのバッジも未読数に追従させる
+        PushNotificationService.shared.updateBadge(count: count)
         logger.info("NotificationService: unread count = \(count)")
     }
 
