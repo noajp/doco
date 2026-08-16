@@ -25,6 +25,16 @@ struct SettingsView: View {
                     }
                 }
 
+                // Notifications Section
+                if authManager.isAuthenticated {
+                    SectionHeader(title: "Notifications")
+                    VStack(alignment: .leading, spacing: 0) {
+                        NavigationLink(destination: NotificationSettingsView()) {
+                            SettingsRow(icon: "bell.circle", title: "Notification Settings")
+                        }
+                    }
+                }
+
                 // Privacy & Safety Section
                 SectionHeader(title: "Privacy & Safety")
                 VStack(alignment: .leading, spacing: 0) {
