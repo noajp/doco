@@ -13,6 +13,12 @@ struct SearchPopupView: View {
     @StateObject private var viewModel = SearchViewModel()
     @FocusState private var isSearchFieldFocused: Bool
 
+    // 検索シートは真っ黒ではなく少しグレー寄りにして、マップの上で
+    // 「浮いているパネル」として見えるようにする
+    static let sheetBackground = Color(white: 0.11)
+    static let fieldBackground = Color(white: 0.17)
+    static let mutedText = Color.white.opacity(0.55)
+
     var body: some View {
         VStack(spacing: 0) {
             // 自前のグラバー: システムのドラッグインジケータはデテントによって
@@ -26,7 +32,7 @@ struct SearchPopupView: View {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundColor(Self.mutedText)
 
                 TextField("Search users...", text: $viewModel.searchQuery)
                     .font(.system(size: 17))
@@ -44,13 +50,13 @@ struct SearchPopupView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 16))
-                            .foregroundStyle(.tertiary)
+                            .foregroundColor(Self.mutedText.opacity(0.7))
                     }
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .modifier(SearchBarGlassModifier())
+            .background(Self.fieldBackground, in: Capsule())
             .padding(.horizontal, 16)
             // グラバーとの間隔(グラバー10+5+ここ18=上辺から常に一定)
             .padding(.top, 18)
@@ -63,7 +69,7 @@ struct SearchPopupView: View {
                     ProgressView()
                     Text("Searching...")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(Self.mutedText)
                     Spacer()
                 }
                 .frame(maxWidth: .infinity)
@@ -75,7 +81,7 @@ struct SearchPopupView: View {
                         .foregroundColor(.white)
                     Text("Try searching with a different name")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(Self.mutedText)
                     Spacer()
                 }
             } else if !viewModel.searchResults.isEmpty {
@@ -101,19 +107,103 @@ struct SearchPopupView: View {
                     .padding(.top, 8)
                 }
             } else {
-                // Empty state - subtle hint text only
-                VStack(spacing: 8) {
-                    Spacer()
-                    Text("Find people to follow")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
+                // 検索前: おすすめユーザーを丸アイコンで並べる
+                suggestionsGrid
             }
+        }
+        .task {
+            await viewModel.loadSuggestions()
         }
         .onAppear {
             // 自動フォーカスしない（キーボードでシートが全画面展開されるのを防ぐ）
         }
+    }
+}
+
+// MARK: - Suggestions Grid
+extension SearchPopupView {
+
+    /// 検索していないときの初期表示。丸アイコンのグリッドで人を探せる
+    fileprivate var suggestionsGrid: some View {
+        ScrollView {
+            if viewModel.suggestedUsers.isEmpty {
+                Text("Find people to follow")
+                    .font(.subheadline)
+                    .foregroundColor(Self.mutedText)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 40)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Suggested")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Self.mutedText)
+                        .padding(.horizontal, 16)
+
+                    LazyVGrid(
+                        columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
+                        spacing: 18
+                    ) {
+                        ForEach(viewModel.suggestedUsers) { user in
+                            Button {
+                                selectedUserIdForProfile = user.id
+                                isPresented = false
+                            } label: {
+                                SuggestedUserBubble(user: user)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .padding(.top, 4)
+                .padding(.bottom, 24)
+            }
+        }
+    }
+}
+
+// MARK: - Suggested User Bubble
+struct SuggestedUserBubble: View {
+    let user: UserProfile
+
+    var body: some View {
+        VStack(spacing: 6) {
+            avatar
+                .frame(width: 62, height: 62)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 0.5))
+
+            Text(user.displayName ?? user.userid ?? "User")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(.white.opacity(0.85))
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
+
+    @ViewBuilder
+    private var avatar: some View {
+        if let urlString = user.avatarUrl, let url = URL(string: urlString) {
+            AsyncImage(url: url) { phase in
+                if case .success(let image) = phase {
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    initialPlaceholder
+                }
+            }
+        } else {
+            initialPlaceholder
+        }
+    }
+
+    private var initialPlaceholder: some View {
+        Circle()
+            .fill(MinimalDesign.Colors.secondaryBackground)
+            .overlay(
+                Text((user.displayName ?? user.userid ?? "U").prefix(1).uppercased())
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.8))
+            )
     }
 }
 
