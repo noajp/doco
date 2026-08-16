@@ -72,14 +72,7 @@ struct MainTabView: View {
         .sheet(isPresented: $showingSearch) {
             SearchPopupView(
                 isPresented: $showingSearch,
-                selectedUserIdForProfile: $selectedUserIdForProfile,
-                userLocation: locationManager.location,
-                searchRegion: mapManager.region,
-                onSelectPlace: { item in
-                    // 場所タップ: シートを低くしてマップをその場所へ移動
-                    searchDetent = .height(120)
-                    mapManager.focusOnLocation(item.placemark.coordinate, zoomLevel: 0.005)
-                }
+                selectedUserIdForProfile: $selectedUserIdForProfile
             )
             .presentationDetents([.height(120), .medium, .large], selection: $searchDetent)
             // インジケータはシート内に自前描画する(システムのものはデテントに
