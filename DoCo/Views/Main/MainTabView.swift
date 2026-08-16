@@ -13,7 +13,6 @@ struct MainTabView: View {
     @StateObject private var locationManager = MapLocationService()
     // 投稿UIは送信前に閉じるため、失敗通知はViewの外で保持・表示する
     @ObservedObject private var postSubmission = PostSubmissionManager.shared
-    @State private var showingProfileSetup = false
     @State private var showingCreatePost = false
     @State private var showingAuth = false
     @State private var showingProfile = false
@@ -44,14 +43,7 @@ struct MainTabView: View {
     // MARK: - Body
 
     var body: some View {
-        Group {
-            // プロフィール設定中またはプロフィール設定待ちの場合はスプラッシュ画面を表示
-            if showingProfileSetup || authManager.pendingProfileSetupSession != nil {
-                splashView
-            } else {
-                mainContent
-            }
-        }
+        mainContent
         .alert("Location Services", isPresented: $showingLocationAlert) {
             Button("Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -104,22 +96,10 @@ struct MainTabView: View {
         .fullScreenCover(isPresented: $showingAuth) {
             SignInView()
         }
-        .fullScreenCover(isPresented: $showingProfileSetup) {
-            if let session = authManager.pendingProfileSetupSession {
-                NavigationStack {
-                    AppleSignUpProfileSetupView(session: session)
-                        .environmentObject(authManager)
-                }
-            }
-        }
-        .onChange(of: authManager.pendingProfileSetupSession) { _, session in
-            if session != nil {
-                SecureLogger.shared.info("MainTabView: Pending profile setup session detected, showing profile setup")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    showingProfileSetup = true
-                }
-            }
-        }
+        // pendingProfileSetupSession の復帰は SignInView が SignUpFlowView で扱う。
+        // ここにあった AppleSignUpProfileSetupView の提示は、プロフィール作成後に
+        // validateSession() を再実行して失敗すると無言でサインアウトする旧実装
+        // (審査指摘 2.1(a) の原因) を使っていたため撤去した。
         .onChange(of: selectedUserIdForProfile) { _, newValue in
             SecureLogger.shared.info("selectedUserIdForProfile changed to: \(newValue ?? "nil")")
             if newValue != nil {
@@ -235,26 +215,6 @@ struct MainTabView: View {
                 NotificationCenter.default.removeObserver(observer)
             }
             notificationObservers.removeAll()
-        }
-    }
-
-    // MARK: - Splash View
-
-    private var splashView: some View {
-        ZStack {
-            MinimalDesign.Colors.background
-                .ignoresSafeArea()
-
-            VStack(spacing: 20) {
-                Text("DoCo")
-                    .font(.system(size: 48, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .tracking(2)
-
-                ProgressView()
-                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                    .scaleEffect(1.2)
-            }
         }
     }
 

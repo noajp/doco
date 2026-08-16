@@ -82,9 +82,15 @@ class AuthManager: AuthServiceProtocol {
                 isAuthenticated = true
                 return true
             } else {
-                // セッションはあるがプロファイルがない（DBから削除された等）
-                logger.warning("Session exists but profile not found - clearing session")
-                try? await (await supabase).auth.signOut()
+                // セッションはあるがプロフィールが無い（作成途中で離脱した等）。
+                //
+                // 以前はここでサインアウトしていたため、ユーザーは起動のたびに
+                // ログイン画面へ戻され実質アプリを使えなくなっていた。これは
+                // 審査で2度指摘された 2.1(a)「Appleサインイン後にログイン画面へ
+                // 戻る」と同じ見え方でもある。サインアウトせず、セッションを
+                // 保持したままプロフィール作成へ復帰させる。
+                logger.info("Session without profile - resuming profile setup")
+                pendingProfileSetupSession = session
                 isAuthenticated = false
                 currentUser = nil
                 return false
@@ -356,6 +362,9 @@ class AuthManager: AuthServiceProtocol {
             homeCountry: resolvedHomeCountry
         )
         isAuthenticated = true
+        // プロフィール作成が完了したので復帰用セッションは破棄する
+        // (残すとMainTabViewがスプラッシュのまま止まる)
+        pendingProfileSetupSession = nil
         // このユーザー宛にプッシュが届くよう、端末トークンを紐づけ直す
         Task { await PushNotificationService.shared.syncTokenAfterSignIn() }
         SecureLogger.shared.authEvent("sign_in_completed", userID: user.id.uuidString)
@@ -639,9 +648,11 @@ class AuthManager: AuthServiceProtocol {
                 logger.info("Session validation successful - user authenticated")
                 return true
             } else {
-                // プロファイルが存在しない場合（DBから削除された等）
-                logger.warning("Session valid but profile not found - signing out")
-                await signOut()
+                // checkCurrentUser と同じ方針: サインアウトせずプロフィール作成へ戻す
+                logger.info("Session without profile - resuming profile setup")
+                pendingProfileSetupSession = session
+                isAuthenticated = false
+                currentUser = nil
                 return false
             }
         } catch {
