@@ -467,6 +467,16 @@ class AuthManager: AuthServiceProtocol {
         }
         let userId = validatedUUID.uuidString.lowercased()
 
+        // SAFETY: テスト実行中は本番への破壊的リクエストを絶対に出さない。
+        // 単体テストはアプリと同じプロセスで動くため、端末に残っている本物の
+        // セッションで delete-account が呼ばれ、サーバーがJWTの指す実アカウント
+        // (テストが渡したUUIDではない)を削除する事故が実際に起きた。
+        // 入力検証(上のguard)より後に置くことで、検証系テストは従来どおり通る。
+        guard !TestEnvironment.isRunningTests else {
+            logger.warning("Account deletion blocked: refusing to call production from a test run")
+            throw AuthError.unknown("テスト実行中はアカウント削除を実行できません")
+        }
+
         logger.info("Account deletion requested")
 
         let client = await supabase

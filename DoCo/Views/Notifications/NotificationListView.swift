@@ -307,6 +307,8 @@ struct AppNotification: Identifiable {
             return "\(actorName) liked your post"
         case .comment:
             return "\(actorName) commented on your post"
+        case .new_post:
+            return "\(actorName) shared a new post"
         }
     }
 
@@ -320,6 +322,8 @@ struct AppNotification: Identifiable {
             return "heart.fill"
         case .comment:
             return "message.fill"
+        case .new_post:
+            return "mappin.circle.fill"
         }
     }
 
@@ -336,6 +340,9 @@ enum NotificationType: String, Codable {
     case follow_accepted
     case like
     case comment
+    /// フォロー中ユーザーの新規投稿(DBのnotify_followers_on_postトリガーが作る)。
+    /// ここに無いとSupabaseServiceのフォールバックで.followとして表示されてしまう
+    case new_post
 }
 
 // MARK: - ViewModel

@@ -145,17 +145,33 @@ class MapManager: ObservableObject {
     // 処理内容: nearは全投稿、midは上位60件、farは空配列
     //###########################################################################
 
-    /// フォロー中フィルタ適用後の投稿。自分の投稿は常に含める(一般的な
-    /// フォロー中フィードの挙動)。匿名投稿は投稿者を特定できないため
-    /// フォロー中フィルタでは常に除外される(自分の匿名投稿も同様)
-    private var filteredPosts: [Post] {
+    /// フォロー中フィルタの判定本体。状態に依存しない純粋関数として切り出し、
+    /// 単体テストから直接検証できるようにしている
+    ///
+    /// - 自分の投稿は常に含める(一般的なフォロー中フィードの挙動)
+    /// - 匿名投稿は投稿者を特定できないため常に除外(自分の匿名投稿も同様)
+    static func applyFollowingFilter(
+        to posts: [Post],
+        showFollowingOnly: Bool,
+        followingIds: Set<String>,
+        currentUserId: String?
+    ) -> [Post] {
         guard showFollowingOnly else { return posts }
-        let myId = AuthManager.shared.currentUser?.id.lowercased()
+        let myId = currentUserId?.lowercased()
         return posts.filter {
             guard !$0.isAnonymous else { return false }
             let author = $0.authorId.lowercased()
             return followingIds.contains(author) || author == myId
         }
+    }
+
+    private var filteredPosts: [Post] {
+        Self.applyFollowingFilter(
+            to: posts,
+            showFollowingOnly: showFollowingOnly,
+            followingIds: followingIds,
+            currentUserId: AuthManager.shared.currentUser?.id
+        )
     }
 
     var visiblePosts: [Post] {

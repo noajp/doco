@@ -151,7 +151,9 @@ final class PushNotificationService: NSObject, ObservableObject {
     // MARK: - Payload → Route
     //###########################################################################
 
-    private func route(from userInfo: [AnyHashable: Any]) -> Route? {
+    /// ペイロード→遷移先の対応付け。副作用が無い純粋関数なので
+    /// staticにして単体テストから直接検証できるようにしている
+    static func route(from userInfo: [AnyHashable: Any]) -> Route? {
         let type = userInfo["type"] as? String
         switch type {
         case "follow", "follow_request", "follow_accepted":
@@ -194,7 +196,7 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     ) async {
         let userInfo = response.notification.request.content.userInfo
         await MainActor.run {
-            if let route = self.route(from: userInfo) {
+            if let route = Self.route(from: userInfo) {
                 self.pendingRoute = route
             }
             Task { await NotificationService.shared.loadUnreadCount() }
