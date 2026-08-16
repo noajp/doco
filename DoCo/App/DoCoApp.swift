@@ -1,9 +1,48 @@
 import SwiftUI
 import os.log
 import Supabase
+import UserNotifications
+
+//###############################################################################
+// MARK: - App Delegate
+// Function: APNs registration callbacks
+// Overview: SwiftUIのAppにはリモート通知のコールバックが無いため、
+//           UIApplicationDelegateAdaptorで最小限のデリゲートを橋渡しする
+//###############################################################################
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // 起動直後にデリゲートを設定しないと、通知タップ起動時のイベントを取りこぼす
+        UNUserNotificationCenter.current().delegate = PushNotificationService.shared
+        return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) {
+        Task { @MainActor in
+            PushNotificationService.shared.didRegister(deviceToken: deviceToken)
+        }
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: Error
+    ) {
+        Task { @MainActor in
+            PushNotificationService.shared.didFailToRegister(error: error)
+        }
+    }
+}
 
 @main
 struct DoCoApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     // MARK: - Environment Objects (Shared Singletons)
     @StateObject private var authManager = AuthManager.shared
     @StateObject private var postManager = PostManager.shared

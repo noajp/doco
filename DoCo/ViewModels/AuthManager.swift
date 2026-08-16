@@ -356,6 +356,8 @@ class AuthManager: AuthServiceProtocol {
             homeCountry: resolvedHomeCountry
         )
         isAuthenticated = true
+        // このユーザー宛にプッシュが届くよう、端末トークンを紐づけ直す
+        Task { await PushNotificationService.shared.syncTokenAfterSignIn() }
         SecureLogger.shared.authEvent("sign_in_completed", userID: user.id.uuidString)
     }
 
@@ -433,6 +435,10 @@ class AuthManager: AuthServiceProtocol {
         logger.info("Sign out attempt")
 
         do {
+            // トークン削除はRLSで認証が必要なため、サインアウトより先に行う
+            // (残すと次にこの端末を使う別ユーザーへ前ユーザー宛の通知が届く)
+            await PushNotificationService.shared.removeTokenFromServer()
+
             try await (await supabase).auth.signOut()
             currentUser = nil
             isAuthenticated = false

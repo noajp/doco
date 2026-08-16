@@ -34,6 +34,9 @@ struct MainTabView: View {
     @State private var showingFilterPanel = false
     // タブバーのプロフィールボタンに出す自分のアバターURL(未設定ならnil)
     @State private var ownAvatarUrl: String?
+    // プッシュ通知タップからの遷移
+    @ObservedObject private var pushService = PushNotificationService.shared
+    @State private var routedPost: Post?
 
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
@@ -144,6 +147,22 @@ struct MainTabView: View {
                 Task { await loadOwnAvatar() }
             }
         }
+        // MARK: - Push notification tap routing
+        .onChange(of: pushService.pendingRoute) { _, route in
+            guard let route else { return }
+            handlePushRoute(route)
+            pushService.pendingRoute = nil
+        }
+        .fullScreenCover(item: $routedPost) { post in
+            PostDetailView(
+                post: post,
+                isPresented: Binding(
+                    get: { routedPost != nil },
+                    set: { if !$0 { routedPost = nil } }
+                )
+            )
+            .environmentObject(authManager)
+        }
         .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
             if !isAuthenticated {
                 self.showingCreatePost = false
@@ -160,6 +179,12 @@ struct MainTabView: View {
             Task { await blockService.loadBlockedUsers() }
             Task { await notificationService.loadUnreadCount() }
             Task { await loadOwnAvatar() }
+            // プッシュ通知: 初回は許可ダイアログ、以降は静かに再登録
+            Task {
+                if authManager.isAuthenticated {
+                    await pushService.requestAuthorizationAndRegister()
+                }
+            }
             // 青枠(友達ピン)判定のためフィルタ未使用時もフォローIDを読み込む
             Task { await mapManager.refreshFollowingIds() }
             locationManager.startLocationServices()
@@ -396,6 +421,34 @@ struct MainTabView: View {
             } else {
                 Image(systemName: "person.fill")
                     .font(.system(size: 14, weight: .medium))
+            }
+        }
+    }
+
+    //###########################################################################
+    // MARK: - Push Route Handling
+    // Overview: フォロー系はそのユーザーのプロフィール、投稿系は投稿詳細へ
+    //###########################################################################
+
+    private func handlePushRoute(_ route: PushNotificationService.Route) {
+        // 通知から来たときは他のオーバーレイを畳んでから遷移する
+        showingSearch = false
+        showingCreatePost = false
+
+        switch route {
+        case .profile(let userId):
+            showingProfile = false
+            selectedUserIdForProfile = userId   // onChangeでプロフィールが開く
+
+        case .post(let postId):
+            Task {
+                guard let post = await PostService.shared.fetchPost(id: postId) else {
+                    SecureLogger.shared.warning("Push route: post not found (deleted or expired)")
+                    return
+                }
+                // 投稿の場所へマップを寄せてから詳細を出す(閉じると現地が見える)
+                mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
+                routedPost = post
             }
         }
     }
