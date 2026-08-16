@@ -450,7 +450,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.takanorinakano.DoCo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPABASE_ANON_KEY = "sb_publishable_RGmy89gKuDIgsiEXLRz1BA_VR63SkbE";
+				SUPABASE_ANON_KEY = sb_publishable_RGmy89gKuDIgsiEXLRz1BA_VR63SkbE;
 				SUPABASE_URL = "https://kkznkqshpdzlhtuawasm.supabase.co";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -493,7 +493,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.takanorinakano.DoCo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPABASE_ANON_KEY = "sb_publishable_RGmy89gKuDIgsiEXLRz1BA_VR63SkbE";
+				SUPABASE_ANON_KEY = sb_publishable_RGmy89gKuDIgsiEXLRz1BA_VR63SkbE;
 				SUPABASE_URL = "https://kkznkqshpdzlhtuawasm.supabase.co";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
