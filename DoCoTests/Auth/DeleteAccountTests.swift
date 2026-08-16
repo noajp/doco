@@ -91,8 +91,13 @@ final class DeleteAccountTests: XCTestCase {
     }
 
     func testDeleteAccount_uuidVariants() async {
-        // UUID形式の様々なバリアントが受理されるか
-        // (大文字/小文字、ハイフン位置)
+        // UUID形式の様々なバリアントが受理されるか（大文字/小文字）
+        //
+        // 注意: このテストは以前、有効UUIDを渡した後そのまま本番の
+        // delete-account を呼んでいた。サーバーは渡されたUUIDではなく
+        // セッションJWTのユーザーを消すため、端末に残っていた開発者本人の
+        // アカウントが実際に削除される事故が起きた(2026-08-16)。
+        // 現在は TestEnvironment.isRunningTests のガードで通信前に停止する。
         let validUUIDs = [
             UUID().uuidString,                            // 大文字
             UUID().uuidString.lowercased(),               // 小文字
@@ -105,25 +110,36 @@ final class DeleteAccountTests: XCTestCase {
                 email: nil, createdAt: nil, homeCountry: nil
             )
 
-            // 有効UUIDなのでUUID guard を通過 → 次のSupabase呼び出しで失敗するはず
-            // 重要なのは「unknown(無効なユーザーID)」を投げないこと
             do {
                 try await AuthManager.shared.deleteAccount()
-                // 何らかの形で完了したらOK（モック環境では起こり得ないが）
+                XCTFail("テスト実行中は削除がガードされるべき (UUID: \(uuid))")
             } catch let error as AuthError {
-                switch error {
-                case .unknown(let msg):
-                    XCTAssertFalse(
-                        msg.contains("無効なユーザーID"),
-                        "Valid UUID '\(uuid)' incorrectly flagged as invalid"
-                    )
-                default:
-                    break // 他のエラーはネットワークエラー等で許容
+                guard case .unknown(let msg) = error else {
+                    XCTFail("Expected .unknown but got: \(error)")
+                    continue
                 }
+                // 有効UUIDなのでUUID検証は通過していること
+                XCTAssertFalse(
+                    msg.contains("無効なユーザーID"),
+                    "Valid UUID '\(uuid)' incorrectly flagged as invalid"
+                )
+                // 通信前のテストガードで止まっていること（本番を叩いていない証明）
+                XCTAssertTrue(
+                    msg.contains("テスト実行中"),
+                    "Expected the test-run guard to stop the deletion, got: \(msg)"
+                )
             } catch {
-                // 非AuthErrorは Supabase 由来等で許容
+                XCTFail("Expected AuthError but got: \(error)")
             }
         }
+    }
+
+    /// ガード自体が有効になっていることの直接確認（回帰防止）
+    func testTestEnvironment_isDetectedDuringTests() {
+        XCTAssertTrue(
+            TestEnvironment.isRunningTests,
+            "テスト実行の検出が失敗している。破壊的リクエストのガードが無効化される"
+        )
     }
 
     // MARK: - AuthError Coverage
