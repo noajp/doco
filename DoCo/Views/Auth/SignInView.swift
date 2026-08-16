@@ -121,6 +121,15 @@ struct SignInView: View {
                 dismiss()
             }
         }
+        .onAppear {
+            // 起動時にプロフィール未作成のセッションが復元された場合、
+            // サインイン画面で止めずにプロフィール作成へ復帰させる。
+            // (取り出したら破棄する: ×で閉じてもここが再発火してループしない)
+            if let session = authManager.pendingProfileSetupSession {
+                authManager.pendingProfileSetupSession = nil
+                signUpPresentation = SignUpPresentation(noAccountSession: session)
+            }
+        }
         .fullScreenCover(item: $signUpPresentation) { presentation in
             SignUpFlowView(noAccountSession: presentation.noAccountSession)
                 .environmentObject(authManager)
