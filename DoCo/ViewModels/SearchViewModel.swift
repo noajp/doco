@@ -24,6 +24,8 @@ final class SearchViewModel: ObservableObject {
 
     @Published var searchQuery: String = ""
     @Published var searchResults: [UserProfile] = []
+    /// 検索窓が空のときに出すおすすめユーザー
+    @Published var suggestedUsers: [UserProfile] = []
     @Published var isSearching: Bool = false
     @Published var errorMessage: String?
 
@@ -78,6 +80,22 @@ final class SearchViewModel: ObservableObject {
             }
 
             isSearching = false
+        }
+    }
+
+    //###########################################################################
+    // MARK: - Suggestions
+    // Overview: 検索前の画面で「おすすめ」を出す。自分とブロック済みは除外
+    //###########################################################################
+
+    func loadSuggestions() async {
+        guard suggestedUsers.isEmpty else { return }   // 開くたびに取り直さない
+
+        let results = await SupabaseService.shared.fetchSuggestedUsers()
+        let currentUserId = authManager.currentUser?.id.lowercased()
+        suggestedUsers = results.filter {
+            $0.id.lowercased() != currentUserId &&
+            !BlockService.shared.isBlocked(userId: $0.id)
         }
     }
 

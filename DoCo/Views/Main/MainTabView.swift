@@ -79,7 +79,7 @@ struct MainTabView: View {
             // Without this the sheet used the system default background (light in light
             // mode / opaque at .large), making the white text vanish. colorScheme(.dark)
             // is required so the text field's default-colored input also renders light.
-            .presentationBackground(MinimalDesign.Colors.background)
+            .presentationBackground(SearchPopupView.sheetBackground)
             .scrollContentBackground(.hidden)
             .colorScheme(.dark)
         }

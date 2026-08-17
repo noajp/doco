@@ -386,12 +386,12 @@ struct SignUpStep2View: View {
                                 }
 
                                 Circle()
-                                    .fill(Color(red: 0.0, green: 0.55, blue: 0.75))
+                                    .fill(Color.white)
                                     .frame(width: 32, height: 32)
                                     .overlay(
                                         Image(systemName: "camera.fill")
                                             .font(.system(size: 14))
-                                            .foregroundColor(.white)
+                                            .foregroundColor(MinimalDesign.Colors.background)
                                     )
                                     .offset(x: 35, y: 35)
                             }
@@ -595,8 +595,14 @@ struct SignUpStep2View: View {
 
             // アバター画像をアップロード（best-effort: 失敗してもアカウント作成は止めない）。
             // パスの uid は小文字に揃える（Storage ポリシー / 既存データの規約に合わせる）。
+            //
+            // resizedToFit は必須。avatarsバケットの上限は2MBで、iPhoneの写真を
+            // 原寸のまま送ると必ず超過して弾かれ、この best-effort の catch に
+            // 落ちて「設定したのに反映されない」状態になっていた
+            // (プロフィール編集側は元から縮小しているので動いていた)。
+            // 回転の正規化も resizedToFit が兼ねる。
             if let image = avatarImage,
-               let imageData = image.fixOrientation().jpegData(compressionQuality: 0.8) {
+               let imageData = image.resizedToFit(maxDimension: 2048).jpegData(compressionQuality: 0.8) {
                 let uid = session.user.id.uuidString.lowercased()
                 let fileName = "\(uid)/avatar.jpg"
                 do {

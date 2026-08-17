@@ -738,6 +738,33 @@ class SupabaseService: ObservableObject {
             return []
         }
     }
+
+    //###########################################################################
+    // MARK: - Suggested Users
+    // Function: fetchSuggestedUsers
+    // Overview: 検索窓が空のときに出す「おすすめ」。新しく参加した人を返す
+    // Processing: profilesを新着順に取得（呼び出し側で自分・ブロック済みを除外）
+    //###########################################################################
+
+    func fetchSuggestedUsers(limit: Int = 24) async -> [UserProfile] {
+        do {
+            let response = try await supabaseClient
+                .from("profiles")
+                .select("id,display_name,userid,avatar_url,bio,created_at")
+                .order("created_at", ascending: false)
+                .limit(limit)
+                .execute()
+
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let profiles = try decoder.decode([UserProfile].self, from: response.data)
+            secureLogger.info("Loaded \(profiles.count) suggested users")
+            return profiles
+        } catch {
+            secureLogger.error("Failed to load suggested users: \(error.localizedDescription)")
+            return []
+        }
+    }
 }
 
 // MARK: - Data Models
