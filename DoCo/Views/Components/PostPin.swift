@@ -197,6 +197,23 @@ struct PostPin: View {
     // MARK: - Action Bar (Like + Comment)
     //###########################################################################
 
+    /// いいねハート。systemNameを差し替えるとタップのたびにシンボル画像を
+    /// 作り直すことになり、数字(不透明度の切り替えだけ)より一拍遅れて色が付く。
+    /// 両方の状態を最初から重ねて置き、切り替えは不透明度だけにして揃える
+    private var heartIcon: some View {
+        let liked = likeService.isLiked(post.id)
+        return ZStack {
+            Image(systemName: "heart")
+                .foregroundColor(textSecondary)
+                .opacity(liked ? 0 : 1)
+            Image(systemName: "heart.fill")
+                .foregroundColor(.red.opacity(0.85))
+                .opacity(liked ? 1 : 0)
+        }
+        .font(.system(size: 11, weight: .medium))
+        .contentShape(Rectangle())
+    }
+
     private var actionBar: some View {
         let likeCount = likeService.getLikeCount(for: post.id)
         let commentCount = commentService.getCommentCount(for: post.id)
@@ -213,10 +230,7 @@ struct PostPin: View {
                         likeService.toggleLike(for: post, userId: userId)
                     }
                 } label: {
-                    Image(systemName: likeService.isLiked(post.id) ? "heart.fill" : "heart")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(likeService.isLiked(post.id) ? .red.opacity(0.85) : textSecondary)
-                        .contentShape(Rectangle())
+                    heartIcon
                 }
                 .buttonStyle(PlainButtonStyle())
 
