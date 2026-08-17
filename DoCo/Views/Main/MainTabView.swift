@@ -35,7 +35,6 @@ struct MainTabView: View {
     @State private var ownAvatarUrl: String?
     // プッシュ通知タップからの遷移
     @ObservedObject private var pushService = PushNotificationService.shared
-    @State private var routedPost: Post?
 
     // カスタムデザイン用の色定義
     private let customBlack = MinimalDesign.Colors.background
@@ -59,7 +58,13 @@ struct MainTabView: View {
                 UserProfileView(
                     userName: "User",
                     userId: userId,
-                    isPresented: $showingUserProfile
+                    isPresented: $showingUserProfile,
+                    // 他人のプロフィールでも自分のプロフィールと同じく、
+                    // 投稿タップでその場所のマップへ飛ぶ
+                    onNavigateToPost: { post in
+                        showingUserProfile = false
+                        mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
+                    }
                 )
             }
         }
@@ -132,16 +137,6 @@ struct MainTabView: View {
             guard let route else { return }
             handlePushRoute(route)
             pushService.pendingRoute = nil
-        }
-        .fullScreenCover(item: $routedPost) { post in
-            PostDetailView(
-                post: post,
-                isPresented: Binding(
-                    get: { routedPost != nil },
-                    set: { if !$0 { routedPost = nil } }
-                )
-            )
-            .environmentObject(authManager)
         }
         .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
             if !isAuthenticated {
@@ -406,9 +401,8 @@ struct MainTabView: View {
                     SecureLogger.shared.warning("Push route: post not found (deleted or expired)")
                     return
                 }
-                // 投稿の場所へマップを寄せてから詳細を出す(閉じると現地が見える)
+                // 投稿の場所へマップを寄せる(投稿カードはピンとして出る)
                 mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
-                routedPost = post
             }
         }
     }

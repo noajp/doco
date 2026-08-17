@@ -104,7 +104,11 @@ struct MapContentView: View {
             PostPin(
                 post: post,
                 // フォロー中ユーザーの投稿は青枠で表示
-                isFriend: !post.isAnonymous && mapManager.followingIds.contains(post.authorId.lowercased())
+                isFriend: !post.isAnonymous && mapManager.followingIds.contains(post.authorId.lowercased()),
+                // ピンから開いたプロフィールで投稿をタップしたらその場所へ寄せる
+                onNavigateToPost: { tapped in
+                    mapManager.focusOnLocation(tapped.location, zoomLevel: 0.005)
+                }
             ) {
                 // No popup action
             }

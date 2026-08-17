@@ -70,6 +70,12 @@ struct TabBarProfileView: View {
         _viewModel = StateObject(wrappedValue: MyPageViewModel(shouldAutoLoad: shouldAutoLoad))
     }
 
+    /// 投稿タップの入口。自分/他人どちらのプロフィールでも、閉じてマップの
+    /// その場所へ飛ばす(投稿カードはピンとしてマップ上に出る)
+    private func open(_ post: Post) {
+        onNavigateToPost?(post)
+    }
+
     var body: some View {
         ZStack {
             MinimalDesign.Colors.background
@@ -165,7 +171,7 @@ struct TabBarProfileView: View {
                                 ForEach(photoPosts) { post in
                                     PhotoGridItem(post: post)
                                         .onTapGesture {
-                                            onNavigateToPost?(post)
+                                            open(post)
                                         }
                                         .contextMenu {
                                             if isOwnProfile {
@@ -199,7 +205,7 @@ struct TabBarProfileView: View {
                                     TextPostRow(post: post)
                                         .contentShape(Rectangle())
                                         .onTapGesture {
-                                            onNavigateToPost?(post)
+                                            open(post)
                                         }
                                         .contextMenu {
                                             if isOwnProfile {
