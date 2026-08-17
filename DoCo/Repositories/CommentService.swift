@@ -124,7 +124,7 @@ class CommentService: ObservableObject {
         do {
             let result = try await supabase
                 .from("comments")
-                .select("id,user_id,post_id,content,created_at,profiles!comments_user_id_fkey(display_name)")
+                .select("id,user_id,post_id,content,created_at,profiles!comments_user_id_fkey(display_name,avatar_url)")
                 .eq("post_id", value: postId.uuidString)
                 .order("created_at", ascending: true)
                 .execute()
@@ -142,6 +142,7 @@ class CommentService: ObservableObject {
                     text: response.content,
                     authorName: response.profiles?.displayName ?? "ユーザー",
                     authorId: response.userId,
+                    authorAvatarUrl: response.profiles?.avatarUrl,
                     createdAt: response.createdAt
                 )
             }
@@ -211,5 +212,6 @@ private struct CommentResponse: Decodable {
 
     struct ProfileResponse: Decodable {
         let displayName: String?
+        let avatarUrl: String?
     }
 }
