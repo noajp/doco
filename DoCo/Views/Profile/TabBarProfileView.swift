@@ -169,10 +169,12 @@ struct TabBarProfileView: View {
                         } else {
                             LazyVGrid(columns: columns, spacing: 2) {
                                 ForEach(photoPosts) { post in
-                                    PhotoGridItem(post: post)
-                                        .onTapGesture {
-                                            open(post)
-                                        }
+                                    Button {
+                                        open(post)
+                                    } label: {
+                                        PhotoGridItem(post: post)
+                                    }
+                                        .buttonStyle(PlainButtonStyle())
                                         .contextMenu {
                                             if isOwnProfile {
                                                 Button("Delete Post", role: .destructive) {
@@ -202,11 +204,14 @@ struct TabBarProfileView: View {
                         } else {
                             LazyVStack(spacing: 0) {
                                 ForEach(textPosts) { post in
-                                    TextPostRow(post: post)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            open(post)
-                                        }
+                                    Button {
+                                        open(post)
+                                    } label: {
+                                        TextPostRow(post: post)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                    }
+                                        .buttonStyle(PlainButtonStyle())
                                         .contextMenu {
                                             if isOwnProfile {
                                                 Button("Delete Post", role: .destructive) {
