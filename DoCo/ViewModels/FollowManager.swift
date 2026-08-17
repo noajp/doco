@@ -79,6 +79,7 @@ class FollowManager: ObservableObject {
             // cache (and any button reading it) shows the correct state.
             followStatusCache[userId.lowercased()] = await fetchFollowState(userId: userId)
             logger.info("Successfully followed user: \(userId)")
+            NotificationCenter.default.post(name: .followGraphDidChange, object: nil)
         } else {
             logger.error("Failed to follow user: \(userId)")
         }
@@ -94,6 +95,7 @@ class FollowManager: ObservableObject {
         if success {
             followStatusCache[userId.lowercased()] = FollowState.none
             logger.info("Successfully unfollowed user: \(userId)")
+            NotificationCenter.default.post(name: .followGraphDidChange, object: nil)
         } else {
             logger.error("Failed to unfollow user: \(userId)")
         }
@@ -198,4 +200,13 @@ class FollowManager: ObservableObject {
 
         return results
     }
+}
+
+// MARK: - Follow graph change broadcast
+extension Notification.Name {
+    /// フォロー/アンフォローが成立したときに送る。
+    /// MapManagerがこれを受けてフォロー中IDを取り直し、
+    /// 「フォロー中」フィルタと友達ピンの青リングを即座に追従させる
+    /// (以前はアプリを再起動するまで反映されなかった)
+    static let followGraphDidChange = Notification.Name("DoCo.followGraphDidChange")
 }

@@ -91,7 +91,16 @@ struct CommentView: View {
                             .contextMenu {
                                 if isOwnComment(comment) {
                                     Button(role: .destructive) {
-                                        Task { try? await commentService.deleteComment(comment) }
+                                        Task {
+                                            do {
+                                                try await commentService.deleteComment(comment)
+                                            } catch {
+                                                // 失敗を黙って捨てると、消えないコメントを前に
+                                                // ユーザーが何度も操作することになる
+                                                errorMessage = "Failed to delete comment. Please try again."
+                                                showingError = true
+                                            }
+                                        }
                                     } label: {
                                         Label("Delete Comment", systemImage: "trash")
                                     }

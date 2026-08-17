@@ -100,6 +100,7 @@ class AuthManager: AuthServiceProtocol {
             logger.info("No current user session found")
             isAuthenticated = false
             currentUser = nil
+            clearUserScopedCaches()
             return false
         }
     }
@@ -438,6 +439,15 @@ class AuthManager: AuthServiceProtocol {
         return hashString
     }
 
+    /// ユーザーに紐づくキャッシュを一括で捨てる。
+    /// サインアウトだけでなくセッション失効・検証失敗でも呼ぶこと。
+    /// 呼び漏らすと、次に別アカウントでログインした人に前ユーザーの
+    /// いいね(赤いハート)やコメント、フォロー中フィルタが見えてしまう
+    private func clearUserScopedCaches() {
+        LikeService.shared.reset()
+        CommentService.shared.reset()
+    }
+
     // MARK: - Sign Out
 
     func signOut() async {
@@ -451,10 +461,7 @@ class AuthManager: AuthServiceProtocol {
             try await (await supabase).auth.signOut()
             currentUser = nil
             isAuthenticated = false
-            // 別ユーザーで再ログインしたとき前ユーザーのいいね/コメントの
-            // キャッシュが表示されないようにクリアする
-            LikeService.shared.reset()
-            CommentService.shared.reset()
+            clearUserScopedCaches()
             logger.info("Sign out successful")
         } catch {
             logger.error("Sign out failed: \(error.localizedDescription)")
@@ -659,6 +666,7 @@ class AuthManager: AuthServiceProtocol {
             logger.warning("Session validation failed: \(error.localizedDescription)")
             currentUser = nil
             isAuthenticated = false
+            clearUserScopedCaches()
             throw AuthError.unknown("セッションの検証に失敗しました")
         }
     }

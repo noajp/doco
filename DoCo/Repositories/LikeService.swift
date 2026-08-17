@@ -20,6 +20,8 @@ class LikeService: ObservableObject {
     /// すでに読み込み済みのpost_id（マップのピン再描画のたびに同じ投稿を
     /// 再クエリしない。強制更新したい場合はrefreshLikesを使う）
     private var loadedPostIds: Set<UUID> = []
+    /// post_idごとの進行中の同期。連打を順番に処理するために保持する
+    private var syncTasks: [UUID: Task<Void, Never>] = [:]
 
     // MARK: - Initialization (with DI support for testing)
 
@@ -51,28 +53,38 @@ class LikeService: ObservableObject {
             likeCounts[postId] = (likeCounts[postId] ?? 0) + 1
         }
 
-        // Sync with database
-        Task {
-            do {
-                if wasLiked {
-                    try await unlikePost(postId: postId, userId: userId)
-                } else {
-                    try await likePost(postId: postId, userId: userId)
-                }
-            } catch {
-                // Revert on error
-                if wasLiked {
-                    likedPosts.insert(postId)
-                    likeCounts[postId] = (likeCounts[postId] ?? 0) + 1
-                } else {
-                    likedPosts.remove(postId)
-                    likeCounts[postId] = max(0, (likeCounts[postId] ?? 0) - 1)
-                }
-                logger.error("Failed to toggle like: \(error.localizedDescription)")
-            }
+        // 投稿ごとに直列化する。以前はタップのたびに独立したTaskを起こしており、
+        // 素早い連打でINSERTとDELETEの到達順が入れ替わると、UIは「未いいね」なのに
+        // DBには行が残る(またはその逆)状態になった
+        let previous = syncTasks[postId]
+        syncTasks[postId] = Task { [weak self] in
+            _ = await previous?.value
+            guard let self else { return }
+            await self.syncLike(postId: postId, shouldBeLiked: !wasLiked)
         }
 
         return !wasLiked
+    }
+
+    /// 直列化されたいいね同期の実体。呼ばれた時点の「望ましい状態」を送る
+    private func syncLike(postId: UUID, shouldBeLiked: Bool) async {
+        do {
+            if shouldBeLiked {
+                try await likePost(postId: postId)
+            } else {
+                try await unlikePost(postId: postId)
+            }
+        } catch {
+            // 失敗したぶんだけ楽観的更新を巻き戻す
+            if shouldBeLiked {
+                likedPosts.remove(postId)
+                likeCounts[postId] = max(0, (likeCounts[postId] ?? 0) - 1)
+            } else {
+                likedPosts.insert(postId)
+                likeCounts[postId] = (likeCounts[postId] ?? 0) + 1
+            }
+            logger.error("Failed to toggle like: \(error.localizedDescription)")
+        }
     }
 
     // MARK: - Database Operations
@@ -83,7 +95,7 @@ class LikeService: ObservableObject {
         try await supabase.auth.session.user.id.uuidString.lowercased()
     }
 
-    private func likePost(postId: UUID, userId: String) async throws {
+    private func likePost(postId: UUID) async throws {
         let likeData: [String: AnyJSON] = [
             "user_id": .string(try await sessionUserId()),
             "post_id": .string(postId.uuidString)
@@ -97,7 +109,7 @@ class LikeService: ObservableObject {
         logger.info("Post liked successfully: post_id=\(postId)")
     }
 
-    private func unlikePost(postId: UUID, userId: String) async throws {
+    private func unlikePost(postId: UUID) async throws {
         try await supabase
             .from("likes")
             .delete()
@@ -158,6 +170,9 @@ class LikeService: ObservableObject {
 
     /// サインアウトや強制リフレッシュ用の全クリア
     func reset() {
+        // 進行中の同期は前ユーザーのセッション前提なので必ず止める
+        syncTasks.values.forEach { $0.cancel() }
+        syncTasks.removeAll()
         likedPosts.removeAll()
         likeCounts.removeAll()
         loadedPostIds.removeAll()

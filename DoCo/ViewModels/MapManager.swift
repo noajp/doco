@@ -221,6 +221,19 @@ class MapManager: ObservableObject {
         draftPostCoordinate = nil
         startCleanupTimer()
         setupPostSubscription()
+        setupFollowGraphSubscription()
+    }
+
+    /// フォロー/アンフォロー直後にフォロー中IDを取り直す。
+    /// 無いと、フォローしても「フォロー中」フィルタと青リングが
+    /// 次回起動まで更新されない
+    private func setupFollowGraphSubscription() {
+        NotificationCenter.default.publisher(for: .followGraphDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in await self?.refreshFollowingIds() }
+            }
+            .store(in: &cancellables)
     }
 
     deinit {
