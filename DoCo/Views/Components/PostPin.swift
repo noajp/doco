@@ -39,6 +39,8 @@ struct PostPin: View {
     let post: Post
     /// 投稿者がフォロー中のユーザーか（吹き出しを青枠にする）
     var isFriend: Bool = false
+    /// プロフィール内の投稿タップでマップをその場所へ寄せる（MapContentViewが渡す）
+    var onNavigateToPost: ((Post) -> Void)?
     let onTap: () -> Void
     @EnvironmentObject var authManager: AuthManager
     // Map annotation内は環境が伝播しない場所があるため、環境注入ではなく
@@ -534,7 +536,11 @@ struct PostPin: View {
                 UserProfileView(
                     userName: "User",
                     userId: userId,
-                    isPresented: $showingLikerProfile
+                    isPresented: $showingLikerProfile,
+                    onNavigateToPost: { post in
+                        showingLikerProfile = false
+                        onNavigateToPost?(post)
+                    }
                 )
             }
         }
@@ -546,7 +552,11 @@ struct PostPin: View {
             UserProfileView(
                 userName: post.authorName,
                 userId: post.authorId,
-                isPresented: $showingUserProfile
+                isPresented: $showingUserProfile,
+                onNavigateToPost: { tappedPost in
+                    showingUserProfile = false
+                    onNavigateToPost?(tappedPost)
+                }
             )
         }
         .fullScreenCover(isPresented: $showingImageViewer) {

@@ -11,6 +11,9 @@ struct UserProfileView: View {
     let userName: String
     let userId: String
     @Binding var isPresented: Bool
+    /// 投稿タップでマップへ飛ばしたい呼び出し元が指定する。
+    /// 未指定なら TabBarProfileView 側で投稿詳細を開く
+    var onNavigateToPost: ((Post) -> Void)?
     @EnvironmentObject var authManager: AuthManager
 
     var body: some View {
@@ -22,7 +25,7 @@ struct UserProfileView: View {
 
                 // Embed TabBarProfileView with userId parameter
                 // It will handle loading and displaying the profile
-                TabBarProfileView(userId: userId)
+                TabBarProfileView(userId: userId, onNavigateToPost: onNavigateToPost)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

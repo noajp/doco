@@ -59,7 +59,13 @@ struct MainTabView: View {
                 UserProfileView(
                     userName: "User",
                     userId: userId,
-                    isPresented: $showingUserProfile
+                    isPresented: $showingUserProfile,
+                    // 他人のプロフィールでも自分のプロフィールと同じく、
+                    // 投稿タップでその場所のマップへ飛ぶ
+                    onNavigateToPost: { post in
+                        showingUserProfile = false
+                        mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
+                    }
                 )
             }
         }
