@@ -201,12 +201,13 @@ struct PostPin: View {
         let likeCount = likeService.getLikeCount(for: post.id)
         let commentCount = commentService.getCommentCount(for: post.id)
 
-        // カウントの有無でアイコン位置がズレないよう、各アクションは固定幅の
-        // スロットに左寄せし、カウントは0のとき透明で場所だけ確保する。
-        // 幅は最大表記(1.2k)が収まる値にしてある
-        return HStack(spacing: 0) {
+        // カウントの有無でアイコン位置がズレないよう、数字は0のとき透明にしつつ
+        // minWidth で場所だけ確保する。固定幅スロットだと最大表記(1.2k)に
+        // 合わせる必要があり、普段の1〜2桁のときに無駄な空きが出て
+        // いいねとコメントが離れて見えていた
+        return HStack(spacing: 6) {
             // Like: ハートはトグル、数字は「いいねした人」一覧を開く
-            HStack(spacing: 3) {
+            HStack(spacing: 2) {
                 Button {
                     if let userId = authManager.currentUser?.id {
                         likeService.toggleLike(for: post, userId: userId)
@@ -225,6 +226,7 @@ struct PostPin: View {
                     Text(CountFormatter.abbreviated(likeCount))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(textSecondary)
+                        .frame(minWidth: 10, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PlainButtonStyle())
@@ -232,13 +234,12 @@ struct PostPin: View {
                 .opacity(likeCount > 0 ? 1 : 0)
                 .disabled(likeCount == 0)
             }
-            .frame(width: 36, alignment: .leading)
 
             // Comment button
             Button {
                 showingComments = true
             } label: {
-                HStack(spacing: 3) {
+                HStack(spacing: 2) {
                     // 丸みのあるiMessage風の吹き出し（bubble.rightは角張って見える）
                     Image(systemName: "message")
                         .font(.system(size: 11, weight: .medium))
@@ -246,9 +247,9 @@ struct PostPin: View {
                     Text(CountFormatter.abbreviated(commentCount))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(textSecondary)
+                        .frame(minWidth: 10, alignment: .leading)
                         .opacity(commentCount > 0 ? 1 : 0)
                 }
-                .frame(width: 36, alignment: .leading)
             }
             .buttonStyle(PlainButtonStyle())
 
