@@ -287,6 +287,8 @@ struct PostPin: View {
                         .padding(.top, 3)
                         .padding(.bottom, isPhotoOnly ? 3 : 0)
                         .id("\(post.id)-image") // 明示的なIDで画像の再利用を防止
+                        // 写真タップで全画面表示(これが無いとfullScreenCoverが到達不能な死にコードだった)
+                        .onTapGesture { showingImageViewer = true }
                 } else {
                     // 画像データが壊れている場合のプレースホルダー
                     Rectangle()
@@ -338,6 +340,8 @@ struct PostPin: View {
                     }
                 }
                 .id("\(post.id)-async-image") // AsyncImageに明示的なIDを付与してキャッシュ混乱を防止
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .onTapGesture { showingImageViewer = true }
                 .padding(.horizontal, inset)
                 .padding(.top, 3)
                 .padding(.bottom, isPhotoOnly ? 3 : 0)

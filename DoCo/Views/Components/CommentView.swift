@@ -226,9 +226,10 @@ struct CommentView: View {
                 isSubmitting = false
             } catch {
                 isSubmitting = false
-                if let appError = error as? AppError {
-                    errorMessage = appError.localizedDescription
-                }
+                // 既定文言に戻してから上書きする。これが無いと、前回の
+                // 文字数エラーの文言が通信エラー時にそのまま表示される
+                errorMessage = (error as? AppError)?.localizedDescription
+                    ?? "Failed to post comment. Please try again."
                 showingError = true
             }
         }

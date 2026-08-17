@@ -25,7 +25,19 @@ struct UserProfileView: View {
 
                 // Embed TabBarProfileView with userId parameter
                 // It will handle loading and displaying the profile
-                TabBarProfileView(userId: userId, onNavigateToPost: onNavigateToPost)
+                // selectedUserIdForProfile を渡さないと .constant(nil) に落ち、
+                // ブロック後の「一覧へ戻る」代入が捨てられて相手の画面に留まる
+                TabBarProfileView(
+                    userId: userId,
+                    selectedUserIdForProfile: Binding(
+                        get: { nil },
+                        set: { newValue in
+                            // nil = ブロック等でこの画面を閉じたい合図
+                            if newValue == nil { isPresented = false }
+                        }
+                    ),
+                    onNavigateToPost: onNavigateToPost
+                )
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
