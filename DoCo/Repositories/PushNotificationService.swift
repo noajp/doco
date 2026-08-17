@@ -87,7 +87,32 @@ final class PushNotificationService: NSObject, ObservableObject {
         await saveTokenToServer(token)
     }
 
+    /// 保存に失敗したまま未同期のトークン。前面復帰時に再試行する
+    private var tokenNeedsSync = false
+
     private func saveTokenToServer(_ token: String) async {
+        // 起動直後はHTTP/3のスタンバイ〜TCPフォールバックで通信が数十秒詰まることがあり、
+        // 1回きりの送信だとトークンが保存されないままプッシュが届かなくなる
+        // (実機ログで発生: -1005 network connection was lost)。
+        // 短いバックオフで数回粘り、それでも駄目なら前面復帰時に再試行する。
+        let delaysSeconds: [UInt64] = [0, 2, 5, 15]
+
+        for (attempt, delay) in delaysSeconds.enumerated() {
+            if delay > 0 {
+                try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
+            }
+            if await trySaveToken(token, attempt: attempt + 1) {
+                tokenNeedsSync = false
+                return
+            }
+        }
+
+        tokenNeedsSync = true
+        logger.warning("Device token still unsaved; will retry when the app returns to the foreground")
+    }
+
+    /// 1回分の送信。成功したらtrue
+    private func trySaveToken(_ token: String, attempt: Int) async -> Bool {
         do {
             // user_idはRLS(user_id = auth.uid())と絶対にズレないようセッションから取る
             let session = try await supabase.auth.session
@@ -113,9 +138,18 @@ final class PushNotificationService: NSObject, ObservableObject {
                 .execute()
 
             logger.info("Device token registered for push notifications")
+            return true
         } catch {
-            logger.error("Failed to save device token: \(error.localizedDescription)")
+            logger.error("Failed to save device token (attempt \(attempt)): \(error.localizedDescription)")
+            return false
         }
+    }
+
+    /// アプリが前面に戻ったときの再試行フック。未同期のときだけ通信する
+    func retryPendingTokenSyncIfNeeded() async {
+        guard tokenNeedsSync, let token = latestDeviceToken else { return }
+        logger.info("Retrying pending device token registration")
+        await saveTokenToServer(token)
     }
 
     /// サインアウト時に端末のトークンを削除する(次のユーザーに通知が飛ばないように)

@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct DoCoApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @Environment(\.scenePhase) private var scenePhase
 
     // MARK: - Environment Objects (Shared Singletons)
     @StateObject private var authManager = AuthManager.shared
@@ -228,6 +229,13 @@ struct DoCoApp: App {
                         }
                     }
                 }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // 起動直後は回線が不安定でトークン登録が落ちることがある。
+            // 前面に戻るたびに未同期分を拾い直す(同期済みなら何もしない)
+            if phase == .active {
+                Task { await PushNotificationService.shared.retryPendingTokenSyncIfNeeded() }
+            }
         }
     }
 }
