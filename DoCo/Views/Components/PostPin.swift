@@ -509,7 +509,14 @@ struct PostPin: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(MinimalDesign.Colors.background)
         }
-        .sheet(isPresented: $showingLikedBy) {
+        // 閉じ切ってからプロフィールを出す。時間で待つとシートの消える速度に
+        // 依存して二重表示になりSwiftUIに握り潰されることがあるため、
+        // onDismissで確実に順序を作る
+        .sheet(isPresented: $showingLikedBy, onDismiss: {
+            if likedBySelectedUserId != nil {
+                showingLikerProfile = true
+            }
+        }) {
             LikedByView(
                 postId: post.id,
                 selectedUserIdForProfile: $likedBySelectedUserId,
@@ -521,13 +528,6 @@ struct PostPin: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .presentationBackground(MinimalDesign.Colors.background)
-        }
-        .onChange(of: likedBySelectedUserId) { _, userId in
-            // いいね一覧で選ばれた人のプロフィールへ。シートが閉じてから開く
-            guard userId != nil else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                showingLikerProfile = true
-            }
         }
         .fullScreenCover(isPresented: $showingLikerProfile) {
             if let userId = likedBySelectedUserId {
