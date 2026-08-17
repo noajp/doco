@@ -118,14 +118,9 @@ struct CommentView: View {
 
     private func commentRow(comment: Comment) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Circle()
-                .fill(MinimalDesign.Colors.secondaryBackground)
+            commentAvatar(for: comment)
                 .frame(width: 32, height: 32)
-                .overlay(
-                    Text(String(comment.authorName.prefix(1)))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white)
-                )
+                .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -148,6 +143,32 @@ struct CommentView: View {
 
             Spacer()
         }
+    }
+
+    /// コメント投稿者のアバター。未設定・読み込み失敗時はイニシャルにフォールバック
+    @ViewBuilder
+    private func commentAvatar(for comment: Comment) -> some View {
+        if let urlString = comment.authorAvatarUrl, let url = URL(string: urlString) {
+            AsyncImage(url: url) { phase in
+                if case .success(let image) = phase {
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    commentInitial(for: comment)
+                }
+            }
+        } else {
+            commentInitial(for: comment)
+        }
+    }
+
+    private func commentInitial(for comment: Comment) -> some View {
+        Circle()
+            .fill(MinimalDesign.Colors.secondaryBackground)
+            .overlay(
+                Text(String(comment.authorName.prefix(1)).uppercased())
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+            )
     }
 
     private var commentInputView: some View {
