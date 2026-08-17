@@ -28,11 +28,22 @@ final class PushNotificationService: NSObject, ObservableObject {
     @Published private(set) var isAuthorized = false
 
     private let logger = SecureLogger.shared
-    /// APNsから受け取った最新トークン。サインイン完了前に届いた場合に備えて保持する
-    private var latestDeviceToken: String?
+    /// この端末のAPNsトークン。Keychainに退避して起動をまたいでも保持する。
+    /// メモリだけだと、APNsコールバックが来る前(オフライン起動など)に
+    /// サインアウトされたとき「どの行を消せばいいか」が分からなくなる
+    private var latestDeviceToken: String? {
+        didSet {
+            guard let latestDeviceToken, latestDeviceToken != oldValue else { return }
+            try? SecureKeychain.shared.storeString(latestDeviceToken, for: Self.tokenStorageKey)
+        }
+    }
+
+    private static let tokenStorageKey = "apns_device_token"
 
     private override init() {
         super.init()
+        // 前回起動時のトークンを復元(サインアウト時にこの端末の行だけ消すため)
+        latestDeviceToken = try? SecureKeychain.shared.retrieveString(for: Self.tokenStorageKey)
     }
 
     //###########################################################################
@@ -167,8 +178,22 @@ final class PushNotificationService: NSObject, ObservableObject {
         }
     }
 
-    /// アプリが前面に戻ったときの再試行フック。未同期のときだけ通信する
-    func retryPendingTokenSyncIfNeeded() async {
+    /// アプリが前面に戻ったときのフック。
+    /// - iOS設定で通知をONにして戻ってきた場合に登録し直す(これが無いと
+    ///   次のコールドローンチまでトークンが取れずプッシュが一切届かない)
+    /// - 起動時の通信不良で保存できていないトークンを拾い直す
+    func refreshOnForeground() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        let authorizedNow = settings.authorizationStatus == .authorized ||
+                            settings.authorizationStatus == .provisional
+        let wasAuthorized = isAuthorized
+        isAuthorized = authorizedNow
+
+        // 拒否→許可に変わったらAPNsへ登録し直す
+        if authorizedNow && (!wasAuthorized || latestDeviceToken == nil) {
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+
         guard tokenNeedsSync, let token = latestDeviceToken else { return }
         logger.info("Retrying pending device token registration")
         scheduleTokenSync(token)
@@ -178,12 +203,20 @@ final class PushNotificationService: NSObject, ObservableObject {
     func removeTokenFromServer() async {
         // 削除より先に保留中の再試行を止める。バックオフ待機中のタスクが
         // 削除直後(旧セッションはまだ有効)に走ると行を作り直してしまい、
-        // サインアウトした端末が前ユーザー宛の通知を受け続ける
+        // サインアウトした端末が前ユーザー宛の通知を受け続ける。
+        // cancel()だけでは送信中のリクエストは止まらないため、完了を待ってから消す
         tokenSyncTask?.cancel()
+        await tokenSyncTask?.value
         tokenSyncTask = nil
         tokenNeedsSync = false
 
-        guard let token = latestDeviceToken else { return }
+        // 消すのはこの端末の行だけ。user_idで消すと、同じアカウントで
+        // サインインしている他の端末のプッシュまで止まってしまう
+        // (device_tokensは1ユーザー複数端末を前提にした設計)
+        guard let token = latestDeviceToken else {
+            logger.warning("No device token stored for this device; nothing to remove")
+            return
+        }
         do {
             try await supabase
                 .from("device_tokens")

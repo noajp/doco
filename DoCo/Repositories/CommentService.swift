@@ -168,27 +168,45 @@ class CommentService: ObservableObject {
         guard !newIds.isEmpty else { return }
         newIds.forEach { countLoadedPostIds.insert($0) }
 
+        let idStrings = newIds.map(\.uuidString)
         do {
-            struct CountRow: Decodable {
-                let post_id: UUID
-            }
-            let result = try await supabase
-                .from("comments")
-                .select("post_id")
-                .in("post_id", values: newIds.map(\.uuidString))
-                .execute()
-
-            let rows = try JSONDecoder().decode([CountRow].self, from: result.data)
-            var counts: [UUID: Int] = [:]
-            for row in rows {
-                counts[row.post_id, default: 0] += 1
-            }
+            // いいねと同じく、件数はサーバー側集計(migration 009)。
+            // 行を全部引くとPostgRESTの返却上限に当たって件数が過少になる
+            let counts = try await fetchCommentCounts(postIds: idStrings)
             for id in newIds {
                 commentCounts[id] = counts[id] ?? 0
             }
         } catch {
             newIds.forEach { countLoadedPostIds.remove($0) }
             logger.error("Failed to load comment counts: \(error.localizedDescription)")
+        }
+    }
+
+    /// 投稿ごとのコメント数。migration 009 のRPCを使い、未適用の環境では
+    /// 従来の行カウントにフォールバックする
+    private func fetchCommentCounts(postIds: [String]) async throws -> [UUID: Int] {
+        struct CountRow: Decodable {
+            let post_id: UUID
+            let comment_count: Int
+        }
+        do {
+            let result = try await supabase
+                .rpc("post_engagement_counts", params: ["post_ids": postIds])
+                .execute()
+            let rows = try JSONDecoder().decode([CountRow].self, from: result.data)
+            return Dictionary(uniqueKeysWithValues: rows.map { ($0.post_id, $0.comment_count) })
+        } catch {
+            logger.warning("post_engagement_counts unavailable, counting rows instead: \(error.localizedDescription)")
+            struct Row: Decodable { let post_id: UUID }
+            let result = try await supabase
+                .from("comments")
+                .select("post_id")
+                .in("post_id", values: postIds)
+                .execute()
+            let rows = try JSONDecoder().decode([Row].self, from: result.data)
+            var counts: [UUID: Int] = [:]
+            for row in rows { counts[row.post_id, default: 0] += 1 }
+            return counts
         }
     }
 

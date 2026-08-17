@@ -138,6 +138,15 @@ struct MainTabView: View {
             handlePushRoute(route)
             pushService.pendingRoute = nil
         }
+        .onAppear {
+            // コールドローンチで通知をタップした場合、MainTabViewが載る前に
+            // pendingRouteが埋まっている。onChangeは「設定済みの値」では発火
+            // しないため、ここで取りこぼしを回収しないと通知タップが無反応になる
+            if let route = pushService.pendingRoute {
+                handlePushRoute(route)
+                pushService.pendingRoute = nil
+            }
+        }
         .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
             if !isAuthenticated {
                 self.showingCreatePost = false

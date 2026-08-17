@@ -386,6 +386,11 @@ struct TabBarProfileView: View {
 
     // Check if this is the current user's own profile
     private var isOwnProfile: Bool {
+        // userIdがnil = タブバーから開いた自分のプロフィール。
+        // 先にcurrentUserをguardすると、サインアウト直後などcurrentUserが
+        // nilになった瞬間に自分の画面が「他人」と判定され、
+        // 自分自身にフォロー/ブロックのUIが出てしまう
+        if userId == nil { return true }
         guard let currentUserId = authManager.currentUser?.id else {
             return false
         }

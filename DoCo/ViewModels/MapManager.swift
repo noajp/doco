@@ -221,6 +221,19 @@ class MapManager: ObservableObject {
         draftPostCoordinate = nil
         startCleanupTimer()
         setupPostSubscription()
+        setupFollowGraphSubscription()
+    }
+
+    /// フォロー/アンフォロー直後にフォロー中IDを取り直す。
+    /// 無いと、フォローしても「フォロー中」フィルタと青リングが
+    /// 次回起動まで更新されない
+    private func setupFollowGraphSubscription() {
+        NotificationCenter.default.publisher(for: .followGraphDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in await self?.refreshFollowingIds() }
+            }
+            .store(in: &cancellables)
     }
 
     deinit {
@@ -418,25 +431,31 @@ class MapManager: ObservableObject {
     // 機能概要: 5分ごとの期限切れ投稿チェックタイマーを起動
     // 処理内容: Timer.scheduledTimerで300秒間隔でcleanupExpiredPostsを呼び出し
     private func startCleanupTimer() {
-        cleanupTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in
-            DispatchQueue.main.async {
-                self.cleanupExpiredPosts()
+        // [weak self] は必須。強参照だとランループがタイマーを、タイマーが
+        // クロージャを、クロージャがselfを保持し、MapManagerが永久に解放されない
+        // (プレビューやテストで作った分まで生き続けて5分ごとに動き続ける)
+        cleanupTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.hideExpiredPosts()
             }
         }
     }
 
-    // 機能名: cleanupExpiredPosts
-    // 機能概要: 期限切れ投稿をフィルタして削除
-    // 処理内容: isExpiredでフィルタし、PostManager.deletePostで各投稿を削除
-    private func cleanupExpiredPosts() {
-        let expiredPosts = posts.filter { $0.isExpired }
-
-        if !expiredPosts.isEmpty {
-            Task {
-                for post in expiredPosts {
-                    _ = await postManager.deletePost(post.id)
-                }
-            }
+    // 機能名: hideExpiredPosts
+    // 機能概要: 期限切れ投稿をマップ上の表示から外す
+    //
+    // 重要: DBからは削除しない。
+    // 以前はここから PostManager.deletePost を呼んでおり、
+    //  - 自分の投稿は本当に消えてしまう(仕様はプロフィールに残すこと)
+    //  - 他人の投稿にもDELETEを投げ、RLSに弾かれるだけの通信を5分ごとに発生させ、
+    //    しかも成功扱いでローカル配列から消していた
+    // という二重の問題があった。マップ側の非表示はサーバー問い合わせ時の
+    // expires_at フィルタとこのローカル除去で足りる。
+    private func hideExpiredPosts() {
+        let before = posts.count
+        posts.removeAll { $0.isExpired }
+        if posts.count != before {
+            updateClusters()
         }
     }
 

@@ -234,7 +234,7 @@ struct DoCoApp: App {
             // 起動直後は回線が不安定でトークン登録が落ちることがある。
             // 前面に戻るたびに未同期分を拾い直す(同期済みなら何もしない)
             if phase == .active {
-                Task { await PushNotificationService.shared.retryPendingTokenSyncIfNeeded() }
+                Task { await PushNotificationService.shared.refreshOnForeground() }
             }
         }
     }

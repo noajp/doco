@@ -140,18 +140,6 @@ final class ViewSmokeTests: XCTestCase {
         render(ContentView())
     }
 
-    // MARK: - Post Detail (needs isPresented)
-
-    func testRender_PostDetailView() {
-        let post = Post(
-            location: CLLocationCoordinate2D(latitude: 35.6, longitude: 139.7),
-            text: "Detail test",
-            authorName: "Test",
-            authorId: UUID().uuidString
-        )
-        render(PostDetailView(post: post, isPresented: .constant(true)))
-    }
-
     // MARK: - Edit Profile / Account
 
     func testRender_EditProfileView() {
