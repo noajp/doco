@@ -46,6 +46,10 @@ struct PostPin: View {
     @ObservedObject private var likeService = LikeService.shared
     @ObservedObject private var commentService = CommentService.shared
     @State private var showingComments = false
+    @State private var showingLikedBy = false
+    /// いいね一覧から選ばれたユーザー(プロフィールへ遷移する)
+    @State private var likedBySelectedUserId: String?
+    @State private var showingLikerProfile = false
     @State private var showingUserProfile = false
     @State private var showingImageViewer = false
     @State private var showingDeleteAlert = false
@@ -199,24 +203,34 @@ struct PostPin: View {
         // スロットに左寄せし、カウントは0のとき透明で場所だけ確保する。
         // 幅は最大表記(1.2k)が収まる値にしてある
         return HStack(spacing: 0) {
-            // Like button
-            Button {
-                if let userId = authManager.currentUser?.id {
-                    likeService.toggleLike(for: post, userId: userId)
-                }
-            } label: {
-                HStack(spacing: 3) {
+            // Like: ハートはトグル、数字は「いいねした人」一覧を開く
+            HStack(spacing: 3) {
+                Button {
+                    if let userId = authManager.currentUser?.id {
+                        likeService.toggleLike(for: post, userId: userId)
+                    }
+                } label: {
                     Image(systemName: likeService.isLiked(post.id) ? "heart.fill" : "heart")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(likeService.isLiked(post.id) ? .red.opacity(0.85) : textSecondary)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+
+                Button {
+                    showingLikedBy = true
+                } label: {
                     Text(CountFormatter.abbreviated(likeCount))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(textSecondary)
-                        .opacity(likeCount > 0 ? 1 : 0)
+                        .contentShape(Rectangle())
                 }
-                .frame(width: 36, alignment: .leading)
+                .buttonStyle(PlainButtonStyle())
+                // 0件のときは押しても見せるものが無いので反応させない
+                .opacity(likeCount > 0 ? 1 : 0)
+                .disabled(likeCount == 0)
             }
-            .buttonStyle(PlainButtonStyle())
+            .frame(width: 36, alignment: .leading)
 
             // Comment button
             Button {
@@ -494,6 +508,38 @@ struct PostPin: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(MinimalDesign.Colors.background)
+        }
+        .sheet(isPresented: $showingLikedBy) {
+            LikedByView(
+                postId: post.id,
+                selectedUserIdForProfile: $likedBySelectedUserId,
+                isPresented: $showingLikedBy
+            )
+            // annotation内はルート環境が届かないので明示注入
+            .environmentObject(authManager)
+            .environmentObject(BlockService.shared)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(MinimalDesign.Colors.background)
+        }
+        .onChange(of: likedBySelectedUserId) { _, userId in
+            // いいね一覧で選ばれた人のプロフィールへ。シートが閉じてから開く
+            guard userId != nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                showingLikerProfile = true
+            }
+        }
+        .fullScreenCover(isPresented: $showingLikerProfile) {
+            if let userId = likedBySelectedUserId {
+                UserProfileView(
+                    userName: "User",
+                    userId: userId,
+                    isPresented: $showingLikerProfile
+                )
+            }
+        }
+        .onChange(of: showingLikerProfile) { _, isShowing in
+            if !isShowing { likedBySelectedUserId = nil }
         }
         .fullScreenCover(isPresented: $showingUserProfile) {
             let _ = SecureLogger.shared.info("PostPin: Opening profile - authorName: \(post.authorName), authorId: \(post.authorId)")

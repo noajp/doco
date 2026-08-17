@@ -746,6 +746,39 @@ class SupabaseService: ObservableObject {
     // Processing: profilesを新着順に取得（呼び出し側で自分・ブロック済みを除外）
     //###########################################################################
 
+    //###########################################################################
+    // MARK: - Likers
+    // Function: fetchLikers
+    // Overview: 投稿にいいねしたユーザー一覧（新しい順）
+    // Processing: likesとprofilesを結合して取得（ブロック済みは呼び出し側で除外）
+    //###########################################################################
+
+    func fetchLikers(postId: UUID) async -> [UserProfile] {
+        do {
+            let response = try await supabaseClient
+                .from("likes")
+                .select("created_at,profiles!likes_user_id_fkey(id,display_name,userid,avatar_url,bio,created_at)")
+                .eq("post_id", value: postId.uuidString)
+                .order("created_at", ascending: false)
+                .execute()
+
+            struct LikeRow: Decodable {
+                let profiles: UserProfile?
+            }
+
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let rows = try decoder.decode([LikeRow].self, from: response.data)
+            let profiles = rows.compactMap(\.profiles)
+
+            secureLogger.info("Loaded \(profiles.count) likers for post")
+            return profiles
+        } catch {
+            secureLogger.error("Failed to load likers: \(error.localizedDescription)")
+            return []
+        }
+    }
+
     func fetchSuggestedUsers(limit: Int = 24) async -> [UserProfile] {
         do {
             let response = try await supabaseClient
