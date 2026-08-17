@@ -71,7 +71,15 @@ final class PushNotificationService: NSObject, ObservableObject {
     func didRegister(deviceToken: Data) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
         latestDeviceToken = token
-        Task { await saveTokenToServer(token) }
+        scheduleTokenSync(token)
+    }
+
+    /// 再試行を1本に保つ。サインアウト時にキャンセルできるようハンドルを持つ
+    private func scheduleTokenSync(_ token: String) {
+        tokenSyncTask?.cancel()
+        tokenSyncTask = Task { [weak self] in
+            await self?.saveTokenToServer(token)
+        }
     }
 
     func didFailToRegister(error: Error) {
@@ -84,11 +92,13 @@ final class PushNotificationService: NSObject, ObservableObject {
             await registerIfAlreadyAuthorized()
             return
         }
-        await saveTokenToServer(token)
+        scheduleTokenSync(token)
     }
 
     /// 保存に失敗したまま未同期のトークン。前面復帰時に再試行する
     private var tokenNeedsSync = false
+    /// 実行中(またはバックオフ待機中)の保存タスク
+    private var tokenSyncTask: Task<Void, Never>?
 
     private func saveTokenToServer(_ token: String) async {
         // 起動直後はHTTP/3のスタンバイ〜TCPフォールバックで通信が数十秒詰まることがあり、
@@ -101,12 +111,21 @@ final class PushNotificationService: NSObject, ObservableObject {
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
             }
+            // 待機中にサインアウトが始まったら送らない。
+            // removeTokenFromServer が行を消した直後にここが走ると、まだ有効な
+            // 旧セッションで行が復活し、サインアウト済みの端末に前ユーザー宛の
+            // 通知が届き続ける(共有端末で特に問題になる)
+            guard !Task.isCancelled else {
+                logger.info("Device token sync cancelled (sign-out in progress)")
+                return
+            }
             if await trySaveToken(token, attempt: attempt + 1) {
                 tokenNeedsSync = false
                 return
             }
         }
 
+        guard !Task.isCancelled else { return }
         tokenNeedsSync = true
         logger.warning("Device token still unsaved; will retry when the app returns to the foreground")
     }
@@ -116,6 +135,9 @@ final class PushNotificationService: NSObject, ObservableObject {
         do {
             // user_idはRLS(user_id = auth.uid())と絶対にズレないようセッションから取る
             let session = try await supabase.auth.session
+            // セッション取得の待ち時間にサインアウトが始まっている場合があるため
+            // 書き込み直前にもう一度確認する
+            guard !Task.isCancelled else { return false }
             let userId = session.user.id.uuidString.lowercased()
 
             #if DEBUG
@@ -149,11 +171,18 @@ final class PushNotificationService: NSObject, ObservableObject {
     func retryPendingTokenSyncIfNeeded() async {
         guard tokenNeedsSync, let token = latestDeviceToken else { return }
         logger.info("Retrying pending device token registration")
-        await saveTokenToServer(token)
+        scheduleTokenSync(token)
     }
 
     /// サインアウト時に端末のトークンを削除する(次のユーザーに通知が飛ばないように)
     func removeTokenFromServer() async {
+        // 削除より先に保留中の再試行を止める。バックオフ待機中のタスクが
+        // 削除直後(旧セッションはまだ有効)に走ると行を作り直してしまい、
+        // サインアウトした端末が前ユーザー宛の通知を受け続ける
+        tokenSyncTask?.cancel()
+        tokenSyncTask = nil
+        tokenNeedsSync = false
+
         guard let token = latestDeviceToken else { return }
         do {
             try await supabase
