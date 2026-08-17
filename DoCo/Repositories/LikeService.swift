@@ -134,27 +134,25 @@ class LikeService: ObservableObject {
 
         let idStrings = newIds.map(\.uuidString)
         do {
-            struct LikeRow: Decodable {
-                let post_id: UUID
-                let user_id: UUID
-            }
-            let result = try await supabase
-                .from("likes")
-                .select("post_id,user_id")
-                .in("post_id", values: idStrings)
-                .execute()
+            // 件数はサーバー側で集計する(migration 009)。行を全部持ってくると
+            // PostgRESTの返却上限(既定1000行)に当たり、人気投稿ほど件数が
+            // 過少になり自分のいいねも取りこぼす
+            let counts = try await fetchCounts(postIds: idStrings)
 
-            let rows = try JSONDecoder().decode([LikeRow].self, from: result.data)
-
-            var counts: [UUID: Int] = [:]
+            // 自分がいいね済みかは自分の行だけ引く。表示中の投稿数が上限なので
+            // 件数がいくら多くても行数は増えない
             var mine: Set<UUID> = []
-            let myId = userId.flatMap { UUID(uuidString: $0) }
-            for row in rows {
-                counts[row.post_id, default: 0] += 1
-                if let myId, row.user_id == myId {
-                    mine.insert(row.post_id)
-                }
+            if let userId {
+                struct MyLikeRow: Decodable { let post_id: UUID }
+                let result = try await supabase
+                    .from("likes")
+                    .select("post_id")
+                    .eq("user_id", value: userId.lowercased())
+                    .in("post_id", values: idStrings)
+                    .execute()
+                mine = Set(try JSONDecoder().decode([MyLikeRow].self, from: result.data).map(\.post_id))
             }
+
             for id in newIds {
                 likeCounts[id] = counts[id] ?? 0
                 if mine.contains(id) {
@@ -165,6 +163,34 @@ class LikeService: ObservableObject {
             // 読み込み失敗分は未ロード扱いに戻す（次回表示で再試行される）
             newIds.forEach { loadedPostIds.remove($0) }
             logger.error("Failed to load likes: \(error.localizedDescription)")
+        }
+    }
+
+    /// 投稿ごとのいいね数。migration 009 のRPCを使い、未適用の環境では
+    /// 従来の行カウントにフォールバックする(適用順に依存しないため)
+    private func fetchCounts(postIds: [String]) async throws -> [UUID: Int] {
+        struct CountRow: Decodable {
+            let post_id: UUID
+            let like_count: Int
+        }
+        do {
+            let result = try await supabase
+                .rpc("post_engagement_counts", params: ["post_ids": postIds])
+                .execute()
+            let rows = try JSONDecoder().decode([CountRow].self, from: result.data)
+            return Dictionary(uniqueKeysWithValues: rows.map { ($0.post_id, $0.like_count) })
+        } catch {
+            logger.warning("post_engagement_counts unavailable, counting rows instead: \(error.localizedDescription)")
+            struct LikeRow: Decodable { let post_id: UUID }
+            let result = try await supabase
+                .from("likes")
+                .select("post_id")
+                .in("post_id", values: postIds)
+                .execute()
+            let rows = try JSONDecoder().decode([LikeRow].self, from: result.data)
+            var counts: [UUID: Int] = [:]
+            for row in rows { counts[row.post_id, default: 0] += 1 }
+            return counts
         }
     }
 
