@@ -631,7 +631,9 @@ class SupabaseService: ObservableObject {
     }
 
     /// Get unread notification count
-    func getUnreadNotificationCount() async -> Int {
+    /// 未読件数。取得に失敗した場合は nil を返す。
+    /// 0 を返すと「未読なし」と区別できず、通信エラーのたびにバッジが消える
+    func getUnreadNotificationCount() async -> Int? {
         do {
             let session = try await supabaseClient.auth.session
             let currentUserId = session.user.id
@@ -647,7 +649,7 @@ class SupabaseService: ObservableObject {
 
         } catch {
             secureLogger.error("Failed to get unread count: \(error.localizedDescription)")
-            return 0
+            return nil
         }
     }
 

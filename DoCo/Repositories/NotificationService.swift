@@ -23,7 +23,12 @@ class NotificationService: ObservableObject {
     // MARK: - Load Unread Count
 
     func loadUnreadCount() async {
-        let count = await SupabaseService.shared.getUnreadNotificationCount()
+        // 取得失敗(nil)のときは既存の件数を保持する。0で上書きすると
+        // 通信が不安定なだけでバッジと未読表示が消えてしまう
+        guard let count = await SupabaseService.shared.getUnreadNotificationCount() else {
+            logger.warning("Unread count unavailable; keeping the previous value")
+            return
+        }
         unreadCount = count
         // アプリアイコンのバッジも未読数に追従させる
         PushNotificationService.shared.updateBadge(count: count)
@@ -38,6 +43,8 @@ class NotificationService: ObservableObject {
             if unreadCount > 0 {
                 unreadCount -= 1
             }
+            // 既読にした分はバッジにも即反映する(再取得を待たない)
+            PushNotificationService.shared.updateBadge(count: unreadCount)
         }
     }
 
@@ -47,6 +54,7 @@ class NotificationService: ObservableObject {
         let success = await SupabaseService.shared.markAllNotificationsAsRead()
         if success {
             unreadCount = 0
+            PushNotificationService.shared.updateBadge(count: 0)
         }
     }
 
@@ -54,5 +62,6 @@ class NotificationService: ObservableObject {
 
     func clearBadge() {
         unreadCount = 0
+        PushNotificationService.shared.updateBadge(count: 0)
     }
 }

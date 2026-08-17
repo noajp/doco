@@ -37,8 +37,13 @@ final class NotificationPreferencesViewModel: ObservableObject {
         let push_comments: Bool
     }
 
+    /// 読み込みに成功したか。失敗したまま保存すると、サーバー上のミュート設定を
+    /// 画面の既定値(全てオン)で上書きしてしまうため、保存を止める判断に使う
+    @Published var loadFailed = false
+
     func load() async {
         isLoading = true
+        loadFailed = false
         defer { isLoading = false }
 
         let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -67,12 +72,19 @@ final class NotificationPreferencesViewModel: ObservableObject {
             isApplyingLoadedValues = false
         } catch {
             isApplyingLoadedValues = false
+            // 読めていないのに画面は「全てオン」に見えるため、そのまま操作させると
+            // サーバー側のミュートが消える。失敗を明示して保存を禁止する
+            loadFailed = true
             logger.error("Failed to load notification preferences: \(error.localizedDescription)")
         }
     }
 
     func save() async {
         guard !isApplyingLoadedValues else { return }
+        guard !loadFailed else {
+            logger.warning("Refusing to save notification preferences: current values were never loaded")
+            return
+        }
         do {
             // user_idはRLS(user_id = auth.uid())とズレないようセッションから取る
             let session = try await supabase.auth.session
@@ -107,6 +119,11 @@ struct NotificationSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: MinimalDesign.Spacing.lg) {
+                // 設定を読めていない状態。触らせるとサーバー側の設定が壊れる
+                if viewModel.loadFailed {
+                    loadFailedBanner
+                }
+
                 // iOS本体で拒否されている場合の導線
                 if !viewModel.systemAuthorized {
                     systemDisabledBanner
@@ -120,6 +137,9 @@ struct NotificationSettingsView: View {
                         isOn: $viewModel.pushEnabled
                     )
                 }
+                // 読み込み前/失敗中は操作させない(保存で設定を壊さないため)
+                .disabled(viewModel.isLoading || viewModel.loadFailed)
+                .opacity(viewModel.isLoading || viewModel.loadFailed ? 0.4 : 1)
 
                 SectionHeader(title: "What to notify me about")
                 VStack(alignment: .leading, spacing: 0) {
@@ -131,9 +151,9 @@ struct NotificationSettingsView: View {
                     Divider().padding(.leading, 48)
                     toggleRow(icon: "message", title: "Comments", isOn: $viewModel.pushComments)
                 }
-                // マスターがオフなら個別設定は操作できない
-                .disabled(!viewModel.pushEnabled)
-                .opacity(viewModel.pushEnabled ? 1 : 0.4)
+                // マスターがオフ、または未読み込み/読み込み失敗なら操作させない
+                .disabled(!viewModel.pushEnabled || viewModel.isLoading || viewModel.loadFailed)
+                .opacity(viewModel.pushEnabled && !viewModel.isLoading && !viewModel.loadFailed ? 1 : 0.4)
 
                 Text("Turning these off stops push notifications on your device. Your activity still appears in the in-app notification list.")
                     .font(.system(size: 12))
@@ -161,6 +181,27 @@ struct NotificationSettingsView: View {
         .task {
             await viewModel.load()
         }
+    }
+
+    private var loadFailedBanner: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Couldn't load your notification settings.")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(MinimalDesign.Colors.text)
+            Text("The switches below aren't your saved settings, so changes are disabled until this loads.")
+                .font(.system(size: 12))
+                .foregroundColor(MinimalDesign.Colors.textSecondary)
+            Button("Retry") {
+                Task { await viewModel.load() }
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundColor(.white)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(MinimalDesign.Colors.secondaryBackground)
+        .cornerRadius(12)
+        .padding(.horizontal, 16)
     }
 
     private var systemDisabledBanner: some View {

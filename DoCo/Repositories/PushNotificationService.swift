@@ -167,8 +167,22 @@ final class PushNotificationService: NSObject, ObservableObject {
         }
     }
 
-    /// アプリが前面に戻ったときの再試行フック。未同期のときだけ通信する
-    func retryPendingTokenSyncIfNeeded() async {
+    /// アプリが前面に戻ったときのフック。
+    /// - iOS設定で通知をONにして戻ってきた場合に登録し直す(これが無いと
+    ///   次のコールドローンチまでトークンが取れずプッシュが一切届かない)
+    /// - 起動時の通信不良で保存できていないトークンを拾い直す
+    func refreshOnForeground() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        let authorizedNow = settings.authorizationStatus == .authorized ||
+                            settings.authorizationStatus == .provisional
+        let wasAuthorized = isAuthorized
+        isAuthorized = authorizedNow
+
+        // 拒否→許可に変わったらAPNsへ登録し直す
+        if authorizedNow && (!wasAuthorized || latestDeviceToken == nil) {
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+
         guard tokenNeedsSync, let token = latestDeviceToken else { return }
         logger.info("Retrying pending device token registration")
         scheduleTokenSync(token)
@@ -178,19 +192,26 @@ final class PushNotificationService: NSObject, ObservableObject {
     func removeTokenFromServer() async {
         // 削除より先に保留中の再試行を止める。バックオフ待機中のタスクが
         // 削除直後(旧セッションはまだ有効)に走ると行を作り直してしまい、
-        // サインアウトした端末が前ユーザー宛の通知を受け続ける
+        // サインアウトした端末が前ユーザー宛の通知を受け続ける。
+        // cancel()だけでは送信中のリクエストは止まらないため、完了を待ってから消す
         tokenSyncTask?.cancel()
+        await tokenSyncTask?.value
         tokenSyncTask = nil
         tokenNeedsSync = false
 
-        guard let token = latestDeviceToken else { return }
         do {
+            // トークン未取得(オフライン起動などでAPNsコールバックが来ていない)でも
+            // 消せるよう、user_idでも削除する。ここを素通りすると前ユーザーの行が
+            // 残り、サインアウト後もその人宛の通知が届き続ける
+            let session = try await supabase.auth.session
+            let userId = session.user.id.uuidString.lowercased()
+
             try await supabase
                 .from("device_tokens")
                 .delete()
-                .eq("token", value: token)
+                .eq("user_id", value: userId)
                 .execute()
-            logger.info("Device token removed on sign out")
+            logger.info("Device tokens removed on sign out")
         } catch {
             logger.error("Failed to remove device token: \(error.localizedDescription)")
         }
