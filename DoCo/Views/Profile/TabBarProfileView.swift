@@ -71,9 +71,22 @@ struct TabBarProfileView: View {
     }
 
     /// 投稿タップの入口。自分/他人どちらのプロフィールでも、閉じてマップの
-    /// その場所へ飛ばす(投稿カードはピンとしてマップ上に出る)
+    /// その場所へ飛ばす(投稿カードはピンとしてマップ上に出る)。
+    ///
+    /// コールバックが渡されていない呼び出し元(FollowListView経由の
+    /// UserProfileNavigationView、ProfilePopupView など)ではタップが
+    /// 無反応になっていたため、通知でMainTabViewに委譲する経路を用意した。
+    /// これで新しい表示経路が増えても配線漏れで死なない。
     private func open(_ post: Post) {
-        onNavigateToPost?(post)
+        if let onNavigateToPost {
+            onNavigateToPost(post)
+        } else {
+            NotificationCenter.default.post(
+                name: .navigateToPostOnMap,
+                object: nil,
+                userInfo: [Notification.navigateToPostKey: post]
+            )
+        }
     }
 
     var body: some View {
@@ -1124,4 +1137,15 @@ struct PostDetailSheet: View {
     NavigationStack {
         TabBarProfileView()
     }
+}
+
+// MARK: - Post navigation broadcast
+extension Notification.Name {
+    /// プロフィール内の投稿タップ。MainTabViewが受けてオーバーレイを畳み、
+    /// マップをその投稿の場所へ寄せる
+    static let navigateToPostOnMap = Notification.Name("DoCo.navigateToPostOnMap")
+}
+
+extension Notification {
+    static let navigateToPostKey = "post"
 }
