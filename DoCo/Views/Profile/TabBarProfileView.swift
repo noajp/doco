@@ -23,8 +23,6 @@ struct TabBarProfileView: View {
     /// タブバーのプロフィールオーバーレイから表示された場合の「閉じる」動作。
     /// 指定時はナビバー左に戻るボタン(ToolbarItem)を表示する
     var onBack: (() -> Void)?
-    /// 投稿タップで開く詳細。onNavigateToPostが無い呼び出し元(他人のプロフィール等)用
-    @State private var selectedPost: Post?
 
     @StateObject private var viewModel: MyPageViewModel
     @EnvironmentObject var authManager: AuthManager
@@ -72,15 +70,10 @@ struct TabBarProfileView: View {
         _viewModel = StateObject(wrappedValue: MyPageViewModel(shouldAutoLoad: shouldAutoLoad))
     }
 
-    /// 投稿タップの入口。
-    /// 自分のプロフィール(タブバーのオーバーレイ)はマップへ飛ばす既存動作を維持し、
-    /// それ以外(他人のプロフィール)はコールバックが無く無反応だったので詳細を開く
+    /// 投稿タップの入口。自分/他人どちらのプロフィールでも、閉じてマップの
+    /// その場所へ飛ばす(投稿カードはピンとしてマップ上に出る)
     private func open(_ post: Post) {
-        if let onNavigateToPost {
-            onNavigateToPost(post)
-        } else {
-            selectedPost = post
-        }
+        onNavigateToPost?(post)
     }
 
     var body: some View {
@@ -317,17 +310,6 @@ struct TabBarProfileView: View {
                     }
                 }
             }
-        }
-        // 他人のプロフィールから投稿をタップしたときの詳細表示
-        .fullScreenCover(item: $selectedPost) { post in
-            PostDetailView(
-                post: post,
-                isPresented: Binding(
-                    get: { selectedPost != nil },
-                    set: { if !$0 { selectedPost = nil } }
-                )
-            )
-            .environmentObject(authManager)
         }
         .confirmationDialog("User Options", isPresented: $showingProfileOptions) {
             Button("Block User", role: .destructive) {
