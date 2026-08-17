@@ -132,6 +132,15 @@ struct MainTabView: View {
                 Task { await loadOwnAvatar() }
             }
         }
+        // プロフィール(フォロー一覧経由など、コールバックを渡せない深い階層を含む)
+        // からの投稿タップ。オーバーレイを畳んでマップをその場所へ寄せる
+        .onReceive(NotificationCenter.default.publisher(for: .navigateToPostOnMap)) { note in
+            guard let post = note.userInfo?[Notification.navigateToPostKey] as? Post else { return }
+            showingProfile = false
+            showingUserProfile = false
+            showingSearch = false
+            mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
+        }
         // MARK: - Push notification tap routing
         .onChange(of: pushService.pendingRoute) { _, route in
             guard let route else { return }
