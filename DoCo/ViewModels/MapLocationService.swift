@@ -103,8 +103,9 @@ class MapLocationService: NSObject, ObservableObject, CLLocationManagerDelegate 
         // Only request one-time location if we haven't received updates recently
         // This reduces the number of requestLocation() calls that cause UI warnings
         if location == nil {
-            // Delay the one-time request to avoid UI thread blocking
-            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            // CLLocationManagerはメインのランループから呼ぶ。バックグラウンド
+            // キューにはランループが無く、デリゲートの配送先が不定になる
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self = self else { return }
                 // Final check before requesting location
                 if self.authorizationStatus == .authorizedWhenInUse || self.authorizationStatus == .authorizedAlways {
@@ -131,9 +132,9 @@ class MapLocationService: NSObject, ObservableObject, CLLocationManagerDelegate 
                 self.isLocationAvailable = true
                 // Only start if we weren't already authorized
                 if oldStatus != .authorizedWhenInUse && oldStatus != .authorizedAlways {
-                    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                        self?.startLocationServices()
-                    }
+                    // ここは既にDispatchQueue.main.async内。startLocationServicesは
+                    // managerを触るのでメインのまま呼ぶ
+                    self.startLocationServices()
                 }
 
             case .denied, .restricted:
@@ -182,10 +183,16 @@ class MapLocationService: NSObject, ObservableObject, CLLocationManagerDelegate 
     }
     
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        if let clError = error as? CLError {
+        // CLLocationManagerのコールバックは、requestLocation()を呼んだスレッドの
+        // ランループに配送される。ここは唯一メインへの退避が無く、@Publishedを
+        // 直接書いていたため、SwiftUIがバックグラウンドでUI更新を組もうとして
+        // 「Call must be made on main thread」で落ちていた
+        // (プッシュ通知タップ直後など、画面遷移の最中に起きると確実にクラッシュする)
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let clError = error as? CLError else { return }
             switch clError.code {
             case .denied:
-                isLocationAvailable = false
+                self.isLocationAvailable = false
 
             case .locationUnknown:
                 break
