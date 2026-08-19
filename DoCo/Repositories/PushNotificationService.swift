@@ -277,12 +277,18 @@ final class PushNotificationService: NSObject, ObservableObject {
 
 extension PushNotificationService: UNUserNotificationCenterDelegate {
 
-    /// アプリ表示中でもバナーを出す(マップを見ている最中の通知に気付けるように)
+    /// アプリ表示中でもバナーを出す(マップを見ている最中の通知に気付けるように)。
+    /// ここが呼ばれないとiOSは前面表示中の通知を黙って捨てるため、
+    /// 「APNsは200なのにバナーが出ない」の切り分けにログを残す
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .badge]
+        await MainActor.run {
+            let type = notification.request.content.userInfo["type"] as? String ?? "unknown"
+            logger.info("Push willPresent (foreground): type=\(type)")
+        }
+        return [.banner, .sound, .badge]
     }
 
     /// 通知タップ: ペイロードから遷移先を決めてMainTabViewに渡す
@@ -292,8 +298,13 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     ) async {
         let userInfo = response.notification.request.content.userInfo
         await MainActor.run {
+            let type = userInfo["type"] as? String ?? "unknown"
             if let route = Self.route(from: userInfo) {
                 self.pendingRoute = route
+                self.logger.info("Push tapped: type=\(type) -> route set")
+            } else {
+                // ペイロードのtypeが想定外だと無反応になる。黙って捨てない
+                self.logger.warning("Push tapped but no route resolved: type=\(type)")
             }
             Task { await NotificationService.shared.loadUnreadCount() }
         }

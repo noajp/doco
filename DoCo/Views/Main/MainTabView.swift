@@ -404,6 +404,7 @@ struct MainTabView: View {
     //###########################################################################
 
     private func handlePushRoute(_ route: PushNotificationService.Route) {
+        SecureLogger.shared.info("handlePushRoute: \(route)")
         // 通知から来たときは他のオーバーレイを畳んでから遷移する
         showingSearch = false
         showingCreatePost = false
