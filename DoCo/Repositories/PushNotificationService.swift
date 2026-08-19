@@ -19,7 +19,7 @@ final class PushNotificationService: NSObject, ObservableObject {
     // 通知タップ時の遷移先。MainTabViewがこれを監視して画面を開く
     //###########################################################################
 
-    enum Route: Equatable {
+    enum Route: Equatable, Sendable {
         case profile(userId: String)
         case post(postId: String)
     }
@@ -234,11 +234,13 @@ final class PushNotificationService: NSObject, ObservableObject {
     //###########################################################################
 
     func updateBadge(count: Int) {
-        UNUserNotificationCenter.current().setBadgeCount(count) { [weak self] error in
-            if let error {
-                Task { @MainActor in
-                    self?.logger.error("Failed to set badge: \(error.localizedDescription)")
-                }
+        UNUserNotificationCenter.current().setBadgeCount(count) { error in
+            guard let error else { return }
+            // 完了ハンドラは任意のスレッドで呼ばれる。selfを跨がせず
+            // 文字列だけ持ってメインへ渡す
+            let message = error.localizedDescription
+            Task { @MainActor in
+                SecureLogger.shared.error("Failed to set badge: \(message)")
             }
         }
     }
@@ -249,7 +251,7 @@ final class PushNotificationService: NSObject, ObservableObject {
 
     /// ペイロード→遷移先の対応付け。副作用が無い純粋関数なので
     /// staticにして単体テストから直接検証できるようにしている
-    static func route(from userInfo: [AnyHashable: Any]) -> Route? {
+    nonisolated static func route(from userInfo: [AnyHashable: Any]) -> Route? {
         let type = userInfo["type"] as? String
         switch type {
         case "follow", "follow_request", "follow_accepted":
@@ -277,29 +279,43 @@ final class PushNotificationService: NSObject, ObservableObject {
 
 extension PushNotificationService: UNUserNotificationCenterDelegate {
 
+    // これらは async 版ではなく完了ハンドラ版で実装している。
+    // async 版は nonisolated なのでバックグラウンドの executor で走り、
+    // 中で MainActor.run を使っても「抜けた後」はバックグラウンドに戻る。
+    // すると Swift が生成するブリッジが UNUserNotificationCenter の完了
+    // ハンドラをそのスレッドから呼び、UIKit が
+    //   'Call must be made on main thread'
+    // で落ちる(通知タップでクラッシュしていた原因)。
+    // 完了ハンドラを自分で持てば、メインに載せてから呼べる。
+
     /// アプリ表示中でもバナーを出す(マップを見ている最中の通知に気付けるように)。
-    /// ここが呼ばれないとiOSは前面表示中の通知を黙って捨てるため、
-    /// 「APNsは200なのにバナーが出ない」の切り分けにログを残す
+    /// 完了ハンドラをメインで呼ばないと、iOSは前面表示中の通知を黙って捨てる
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        await MainActor.run {
-            let type = notification.request.content.userInfo["type"] as? String ?? "unknown"
-            logger.info("Push willPresent (foreground): type=\(type)")
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        // 辞書は非Sendableなので、Taskに渡す前にここで文字列へ落とす
+        let type = notification.request.content.userInfo["type"] as? String ?? "unknown"
+        Task { @MainActor in
+            self.logger.info("Push willPresent (foreground): type=\(type)")
+            completionHandler([.banner, .sound, .badge])
         }
-        return [.banner, .sound, .badge]
     }
 
     /// 通知タップ: ペイロードから遷移先を決めてMainTabViewに渡す
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        // 同上。遷移先の判定は副作用が無いのでこの場で済ませ、
+        // Taskへ渡すのはSendableな値だけにする
         let userInfo = response.notification.request.content.userInfo
-        await MainActor.run {
-            let type = userInfo["type"] as? String ?? "unknown"
-            if let route = Self.route(from: userInfo) {
+        let type = userInfo["type"] as? String ?? "unknown"
+        let resolved = Self.route(from: userInfo)
+        Task { @MainActor in
+            if let route = resolved {
                 self.pendingRoute = route
                 self.logger.info("Push tapped: type=\(type) -> route set")
             } else {
@@ -307,6 +323,7 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
                 self.logger.warning("Push tapped but no route resolved: type=\(type)")
             }
             Task { await NotificationService.shared.loadUnreadCount() }
+            completionHandler()
         }
     }
 }
