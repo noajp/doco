@@ -17,6 +17,14 @@ enum ShareCardRequest: Identifiable {
     case myMap(VisitedRegions, locations: [CLLocationCoordinate2D])
     case post(Post)
 
+    /// Event property: which card (never the post itself)
+    var kind: String {
+        switch self {
+        case .myMap: return "my_map"
+        case .post: return "post"
+        }
+    }
+
     var id: String {
         switch self {
         case .myMap: return "my-map"
@@ -71,6 +79,9 @@ struct ShareCardSheet: View {
                             .padding(.vertical, 14)
                             .background(Color.white, in: Capsule())
                     }
+                    .simultaneousGesture(TapGesture().onEnded {
+                        Analytics.log(.shareTapped, ["card": request.kind])
+                    })
                 }
             }
             .padding(20)
@@ -86,6 +97,7 @@ struct ShareCardSheet: View {
         }
         .preferredColorScheme(.dark)
         .task {
+            Analytics.log(.shareCardOpened, ["card": request.kind])
             let rendered: UIImage?
             switch request {
             case .myMap(let visited, let locations):
