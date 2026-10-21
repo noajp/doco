@@ -99,10 +99,14 @@ struct MyMapView: View {
             }
         }
         .task(id: posts.map(\.id)) {
-            let posts = posts
-            visited = await Task.detached(priority: .userInitiated) {
-                VisitedRegions(posts: posts)
+            // 座標だけを渡してメインスレッド外で判定する（境界データの初回読み込みも含む）
+            let locations = posts.map(\.location)
+            let result = await Task.detached(priority: .userInitiated) {
+                VisitedRegions(locations: locations)
             }.value
+            // .task のキャンセルは detached には伝わらないので、古い結果で上書きしない
+            guard !Task.isCancelled else { return }
+            visited = result
         }
         .animation(.easeInOut(duration: 0.2), value: selectedPost?.id)
         .navigationTitle("My Map")
@@ -213,7 +217,7 @@ struct MyMapStatsChip: View {
             .environment(\.colorScheme, .dark)
         }
         .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel("\(visited.prefectures.count) of 47 prefectures, \(visited.countryCount) countries")
+        .accessibilityLabel("\(visited.prefectures.count) of \(RegionCatalog.prefectureCount) prefectures, \(visited.countryCount) \(visited.countryCount == 1 ? "country" : "countries")")
     }
 
     private func stat(value: String, unit: String, label: String) -> some View {
@@ -229,7 +233,7 @@ struct MyMapStatsChip: View {
 
     private var names: String {
         let all = visited.prefectures.map(\.nameJa) + visited.countries.map(\.nameJa)
-        return all.isEmpty ? "No places filled in yet" : all.joined(separator: "・")
+        return all.isEmpty ? "None of your posts are in a mapped area yet" : all.joined(separator: "・")
     }
 }
 
