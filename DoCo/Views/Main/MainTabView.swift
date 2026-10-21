@@ -23,6 +23,8 @@ struct MainTabView: View {
     @State private var vTipPoint: CGPoint = CGPoint.zero
     @State private var hasSetInitialLocation = false
     @State private var showingSearch = false
+    /// 期限切れの自分の投稿への通知をタップしたときに開くマイマップ
+    @State private var myMapRoute: MyMapRoute?
     @State private var selectedUserIdForProfile: String?
     @State private var showingUserProfile = false
     @State private var selectedTab: TabType = .post
@@ -69,6 +71,21 @@ struct MainTabView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: showingProfile)
+        .fullScreenCover(item: $myMapRoute) { route in
+            NavigationStack {
+                MyMapView(posts: route.posts, focus: route.focus)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) {
+                            Button { myMapRoute = nil } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(.white)
+                            }
+                            .accessibilityLabel("Close")
+                        }
+                    }
+            }
+        }
         .sheet(isPresented: $showingSearch) {
             SearchPopupView(
                 isPresented: $showingSearch,
@@ -415,10 +432,24 @@ struct MainTabView: View {
             selectedUserIdForProfile = userId   // onChangeでプロフィールが開く
 
         case .post(let postId):
+            // 他人のプロフィールを開いたままだとマイマップのカバーを重ねられない。
+            // .profile 側は onChange で開き直すので、ここ(.post)だけで閉じる
+            showingUserProfile = false
             Task {
                 guard let post = await PostService.shared.fetchPost(id: postId) else {
                     SecureLogger.shared.warning("Push route: post not found (deleted or expired)")
                     return
+                }
+                // 期限切れの投稿は公開マップにピンが無い。読めるのは作者本人だけ
+                // (RLS)なので、マイマップでその投稿を開く
+                // 端末時計とサーバーの now() はずれ得るので、自分の投稿であることを
+                // 一覧で確かめてからマイマップへ回す
+                if post.isExpired {
+                    let ownPosts = await PostService.shared.fetchOwnPosts()
+                    if ownPosts.contains(where: { $0.id == post.id }) {
+                        myMapRoute = MyMapRoute(posts: ownPosts, focus: post)
+                        return
+                    }
                 }
                 // 投稿の場所へマップを寄せる(投稿カードはピンとして出る)
                 mapManager.focusOnLocation(post.location, zoomLevel: 0.005)

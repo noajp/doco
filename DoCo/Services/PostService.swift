@@ -300,6 +300,66 @@ class PostService: ObservableObject {
     }
 
     //###########################################################################
+    // MARK: - Own Posts
+    // Function: fetchOwnPosts
+    // Overview: Every post the signed-in user has made, for their own profile and
+    //           My Map — expired ones and their anonymous ones included
+    // Processing: posts_feed for named posts (author columns) + the author's own
+    //             anonymous rows from posts, which posts_feed masks so they can't
+    //             be matched by user_id. RLS lets only the author read those rows.
+    //###########################################################################
+
+    func fetchOwnPosts() async -> [Post] {
+        guard let ownId = AuthManager.shared.currentUser?.id else { return [] }
+        async let named = fetchUserPosts(userId: ownId)
+        async let anonymous = fetchOwnAnonymousPosts(ownId: ownId)
+        return (await named + anonymous).sorted { $0.createdAt > $1.createdAt }
+    }
+
+    private func fetchOwnAnonymousPosts(ownId: String) async -> [Post] {
+        guard let ownUUID = UUID(uuidString: ownId) else { return [] }
+        do {
+            let response = try await supabaseClient
+                .from("posts")
+                .select("id,user_id,content,image_url,location_name,latitude,longitude,is_public,is_anonymous,created_at,expires_at")
+                .eq("user_id", value: ownUUID.uuidString)
+                .eq("is_anonymous", value: true)
+                .execute()
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            struct Row: Decodable {
+                let id: UUID
+                let content: String?   // nullable column; one NULL must not drop the batch
+                let image_url: String?
+                let location_name: String?
+                let latitude: Double
+                let longitude: Double
+                let is_public: Bool?
+                let created_at: Date
+                let expires_at: Date?
+            }
+            return try decoder.decode([Row].self, from: response.data).map { row in
+                Post(
+                    id: row.id,
+                    createdAt: row.created_at,
+                    expiresAt: row.expires_at,
+                    location: CLLocationCoordinate2D(latitude: row.latitude, longitude: row.longitude),
+                    locationName: row.location_name,
+                    imageUrl: row.image_url,
+                    text: row.content ?? "",
+                    authorName: "匿名ユーザー",
+                    authorId: "anonymous",
+                    isPublic: row.is_public ?? true,
+                    isAnonymous: true
+                )
+            }
+        } catch {
+            secureLogger.error("Failed to fetch own anonymous posts: \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    //###########################################################################
     // MARK: - Fetch Posts in Geographic Bounds
     // Function: fetchPostsInBounds
     // Overview: Fetch posts within a geographic bounding box with zoom-based filtering

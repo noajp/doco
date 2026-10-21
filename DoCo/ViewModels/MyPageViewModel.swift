@@ -133,7 +133,8 @@ final class MyPageViewModel: ObservableObject {
 
             // Parallel fetch: posts, followers, following counts
             // Using async let to run these queries concurrently for better performance
-            async let postsTask = PostService.shared.fetchUserPosts(userId: userId)
+            // 自分の全投稿（期限切れ・匿名を含む）。プロフィールとマイマップで使う
+            async let postsTask = PostService.shared.fetchOwnPosts()
             async let followersTask = SupabaseService.shared.getFollowerCount(userId: userId)
             async let followingTask = SupabaseService.shared.getFollowingCount(userId: userId)
 

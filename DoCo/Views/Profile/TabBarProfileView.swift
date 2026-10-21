@@ -43,6 +43,9 @@ struct TabBarProfileView: View {
     @State private var showingDeletePostAlert = false
 
     @State private var selectedContentTab: ProfileContentTab = .photos
+    @State private var showingMyMap = false
+    /// 期限切れの自分の投稿をタップしたとき、マイマップでその投稿を開く
+    @State private var myMapFocus: Post?
 
     // Grid layout configuration
     private let columns = [
@@ -78,6 +81,12 @@ struct TabBarProfileView: View {
     /// 無反応になっていたため、通知でMainTabViewに委譲する経路を用意した。
     /// これで新しい表示経路が増えても配線漏れで死なない。
     private func open(_ post: Post) {
+        // 期限切れの投稿は公開マップにピンが無いので、マップへ飛ばしても
+        // 何も無い場所に着く。自分の投稿ならマイマップで開く。
+        if isOwnProfile && post.isExpired {
+            myMapFocus = post
+            return
+        }
         if let onNavigateToPost {
             onNavigateToPost(post)
         } else {
@@ -158,6 +167,12 @@ struct TabBarProfileView: View {
                         .frame(maxWidth: .infinity)
                     } else {
 
+                    if isOwnProfile {
+                        MyMapEntryRow(posts: viewModel.userPosts) {
+                            showingMyMap = true
+                        }
+                    }
+
                     // Content Tab Selector
                     ProfileContentTabBar(selectedTab: $selectedContentTab)
 
@@ -185,7 +200,7 @@ struct TabBarProfileView: View {
                                     Button {
                                         open(post)
                                     } label: {
-                                        PhotoGridItem(post: post)
+                                        PhotoGridItem(post: post, showsExpiry: isOwnProfile)
                                     }
                                         .buttonStyle(PlainButtonStyle())
                                         .contextMenu {
@@ -220,7 +235,7 @@ struct TabBarProfileView: View {
                                     Button {
                                         open(post)
                                     } label: {
-                                        TextPostRow(post: post)
+                                        TextPostRow(post: post, showsExpiry: isOwnProfile)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .contentShape(Rectangle())
                                     }
@@ -271,6 +286,12 @@ struct TabBarProfileView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $showingMyMap) {
+            MyMapView(posts: viewModel.userPosts)
+        }
+        .navigationDestination(item: $myMapFocus) { post in
+            MyMapView(posts: viewModel.userPosts, focus: post)
+        }
         .toolbar {
             // タブバー経由の表示時のみ「閉じる」戻るボタンを出す。
             // ToolbarItemなので右上ピルと位置・サイズ・素材が揃い、
@@ -530,9 +551,15 @@ struct ProfileContentTabBar: View {
 // MARK: - Text Post Row (Apple Music Playlist Style)
 struct TextPostRow: View {
     let post: Post
+    /// 自分のプロフィールでのみ、マップ公開中か自分だけかを出す
+    var showsExpiry: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if showsExpiry {
+                ExpiryBadge(post: post)
+            }
+
             Text(post.text)
                 .font(.system(size: 15))
                 .foregroundColor(.white)
@@ -820,6 +847,8 @@ struct StatView: View {
 // MARK: - Photo Grid Item
 struct PhotoGridItem: View {
     let post: Post
+    /// 自分のプロフィールでのみ、期限切れ（自分だけに表示）を示す
+    var showsExpiry: Bool = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -854,6 +883,17 @@ struct PhotoGridItem: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
+        .overlay(alignment: .topTrailing) {
+            if showsExpiry && post.isExpired {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(5)
+                    .background(Circle().fill(Color.black.opacity(0.5)))
+                    .padding(5)
+                    .accessibilityLabel("Only you can see this post")
+            }
+        }
     }
 
     //###########################################################################
