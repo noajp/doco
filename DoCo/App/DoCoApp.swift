@@ -230,12 +230,18 @@ struct DoCoApp: App {
                     }
                 }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
+            // コールドスタートではセッション復元が .active より後に終わるため、
+            // サインイン状態になった時点を1回の起動として数える（新規サインインも同じ）
+            if isAuthenticated { Analytics.log(.appOpen) }
+        }
+        .onChange(of: scenePhase) { oldPhase, phase in
             // 起動直後は回線が不安定でトークン登録が落ちることがある。
             // 前面に戻るたびに未同期分を拾い直す(同期済みなら何もしない)
             if phase == .active {
                 Task { await PushNotificationService.shared.refreshOnForeground() }
-                Analytics.log(.appOpen)
+                // 通知センターやシステムのアラートを閉じただけの .active は数えない
+                if oldPhase == .background { Analytics.log(.appOpen) }
             }
         }
     }

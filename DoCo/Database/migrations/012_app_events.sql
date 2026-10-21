@@ -29,7 +29,10 @@ create policy "Users record their own events" on public.app_events
   with check (user_id = (select auth.uid()));
 
 revoke all on public.app_events from anon, authenticated;
-grant insert on public.app_events to authenticated;
+-- Only name and props come from the client: user_id defaults to auth.uid()
+-- and created_at to now(), so events can't be backdated or attributed to
+-- someone else (applied to production as `app_events_column_insert_only`)
+grant insert (name, props) on public.app_events to authenticated;
 
 create index app_events_name_created on public.app_events (name, created_at);
 create index app_events_user_created on public.app_events (user_id, created_at);

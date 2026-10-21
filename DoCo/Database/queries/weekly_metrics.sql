@@ -10,7 +10,12 @@
 -- groups_created : 作られたグループ旅の数
 
 with weeks as (
-  select generate_series(date_trunc('week', now()) - interval '7 weeks', date_trunc('week', now()), interval '1 week') as week
+  -- weeks start Monday 00:00 JST
+  select (generate_series(
+    date_trunc('week', now() at time zone 'Asia/Tokyo') - interval '7 weeks',
+    date_trunc('week', now() at time zone 'Asia/Tokyo'),
+    interval '1 week'
+  )) at time zone 'Asia/Tokyo' as week
 )
 select
   w.week::date as week_of,
