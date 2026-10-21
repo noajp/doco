@@ -156,7 +156,11 @@ mcp__supabase__apply_migration project_id: kkznkqshpdzlhtuawasm name: "..." quer
 ```
 
 ### Test
-テスト中の Supabase クライアントは本番に一切つながらない（`TestEnvironment` / `SupabaseManager`）。既定はローカル Supabase（`supabase start` → `http://127.0.0.1:54321`）、別の向き先は `DOCO_TEST_SUPABASE_URL` / `DOCO_TEST_SUPABASE_ANON_KEY`。本番ホストを指定するとテストは即停止する。
+単体テスト（アプリ内で走る）と UI テスト（`--uitesting` 引数で起動）の Supabase クライアントは本番に一切つながらず、セッションもメモリにしか持たない（`TestEnvironment` / `SupabaseManager`）。UI テストを足すときは必ず `app.launchArguments` に `--uitesting` を入れる。
+- 既定の向き先はローカル Supabase（`supabase start` → `http://127.0.0.1:54321`）。止まっていれば通信は即失敗するだけ
+- 向き先を変えるときは xcodebuild に `TEST_RUNNER_` 付きで渡す（シミュレータのテストホストへはこの接頭辞の環境変数だけが届く）。ローカルの anon key は `supabase status` で確認：
+  `TEST_RUNNER_DOCO_TEST_SUPABASE_URL=http://127.0.0.1:54321 TEST_RUNNER_DOCO_TEST_SUPABASE_ANON_KEY=<key> xcodebuild test ...`
+- 本番を指定するとテストは即停止する
 ```bash
 xcodebuild test -project DoCo.xcodeproj -scheme DoCo -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -only-testing:DoCoTests
 ```

@@ -24,6 +24,9 @@ enum TestEnvironment {
         if environment["XCTestConfigurationFilePath"] != nil { return true }
         if environment["XCTestBundlePath"] != nil { return true }
         if environment["XCTestSessionIdentifier"] != nil { return true }
+        // UI テストは XCUIApplication がアプリを別プロセスで起動するので、上の
+        // 環境変数も XCTest も無い。UI テストは必ずこの引数を渡す
+        if ProcessInfo.processInfo.arguments.contains("--uitesting") { return true }
         // テストバンドルが注入されるとXCTestフレームワークがロードされる
         return NSClassFromString("XCTestCase") != nil
     }
@@ -55,8 +58,14 @@ enum TestEnvironment {
         ProcessInfo.processInfo.environment["DOCO_TEST_SUPABASE_ANON_KEY"] ?? "test-only-anon-key"
     }
 
+    /// 本番プロジェクトの参照名（ホストの先頭ラベル）
+    static let productionProjectRef = "kkznkqshpdzlhtuawasm"
+
+    /// 末尾ドット付き・大文字・カスタムドメイン経由なども本番とみなす
     static func isProduction(_ url: URL) -> Bool {
-        url.host?.lowercased() == productionHost
+        guard var host = url.host?.lowercased() else { return false }
+        while host.hasSuffix(".") { host.removeLast() }
+        return host == productionHost || host.contains(productionProjectRef)
     }
 }
 
