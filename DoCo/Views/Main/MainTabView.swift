@@ -425,7 +425,6 @@ struct MainTabView: View {
         // 通知から来たときは他のオーバーレイを畳んでから遷移する
         showingSearch = false
         showingCreatePost = false
-        showingUserProfile = false
 
         switch route {
         case .profile(let userId):
@@ -433,6 +432,9 @@ struct MainTabView: View {
             selectedUserIdForProfile = userId   // onChangeでプロフィールが開く
 
         case .post(let postId):
+            // 他人のプロフィールを開いたままだとマイマップのカバーを重ねられない。
+            // .profile 側は onChange で開き直すので、ここ(.post)だけで閉じる
+            showingUserProfile = false
             Task {
                 guard let post = await PostService.shared.fetchPost(id: postId) else {
                     SecureLogger.shared.warning("Push route: post not found (deleted or expired)")
