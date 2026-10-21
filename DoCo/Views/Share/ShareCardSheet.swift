@@ -5,6 +5,7 @@
 //======================================================================
 
 import SwiftUI
+import CoreLocation
 
 //###########################################################################
 // MARK: - Share Card Request
@@ -13,7 +14,7 @@ import SwiftUI
 //###########################################################################
 
 enum ShareCardRequest: Identifiable {
-    case myMap(VisitedRegions, postCount: Int)
+    case myMap(VisitedRegions, locations: [CLLocationCoordinate2D])
     case post(Post)
 
     var id: String {
@@ -87,11 +88,12 @@ struct ShareCardSheet: View {
         .task {
             let rendered: UIImage?
             switch request {
-            case .myMap(let visited, let postCount):
-                rendered = await ShareCardRenderer.myMapCard(visited: visited, postCount: postCount)
+            case .myMap(let visited, let locations):
+                rendered = await ShareCardRenderer.myMapCard(visited: visited, locations: locations, postCount: locations.count)
             case .post(let post):
                 rendered = await ShareCardRenderer.postCard(for: post)
             }
+            guard !Task.isCancelled else { return }
             image = rendered
             failed = rendered == nil
         }

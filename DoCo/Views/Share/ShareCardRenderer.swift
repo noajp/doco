@@ -29,16 +29,24 @@ enum ShareCardRenderer {
     /// Card size in points; rendered at 3x → 1080×1920 px
     static let cardSize = CGSize(width: 360, height: 640)
 
+    /// Instagram Stories draws its own UI over roughly the top 14% and bottom
+    /// 20% of a 9:16 image, so the brand and QR code stay out of those bands
+    static let storiesSafeTop: CGFloat = 84
+    static let storiesSafeBottom: CGFloat = 124
+
     // MARK: - My Map card
 
     @MainActor
-    static func myMapCard(visited: VisitedRegions, postCount: Int) async -> UIImage? {
+    static func myMapCard(visited: VisitedRegions, locations: [CLLocationCoordinate2D], postCount: Int) async -> UIImage? {
         let regions = visited.prefectures + visited.countries
+        // Framed on where the posts are, not on the painted regions' boxes:
+        // Tokyo's box reaches Minamitorishima and France's reaches Réunion
         let mapImage = await snapshot(
-            region: framing(for: regions),
-            size: CGSize(width: 330, height: 400),
+            region: framing(for: locations),
+            size: CGSize(width: 330, height: 240),
             paint: regions
         )
+        guard !Task.isCancelled else { return nil }
         let card = MyMapShareCard(
             mapImage: mapImage,
             prefectureCount: visited.prefectures.count,
@@ -53,7 +61,7 @@ enum ShareCardRenderer {
 
     @MainActor
     static func postCard(for post: Post) async -> UIImage? {
-        async let photo = loadImage(post.imageUrl)
+        async let downloaded = loadImage(post.imageData == nil ? post.imageUrl : nil)
         // ~10 km across, centred on a ~5 km grid point rather than the post: the
         // middle of the image must not point at where the post was made
         let grid = 0.05
@@ -65,12 +73,15 @@ enum ShareCardRenderer {
             center: center,
             span: MKCoordinateSpan(latitudeDelta: 0.09, longitudeDelta: 0.09)
         )
-        let mapImage = await snapshot(region: area, size: CGSize(width: 330, height: 150), paint: [])
+        let mapImage = await snapshot(region: area, size: CGSize(width: 330, height: 80), paint: [])
+        let fetched = await downloaded
+        let photo = post.imageData.flatMap(UIImage.init(data:)) ?? fetched
+        guard !Task.isCancelled else { return nil }
         let card = PostShareCard(
             text: post.text,
             placeName: post.locationName,
             date: post.createdAt,
-            photo: await photo,
+            photo: photo,
             mapImage: mapImage,
             qrCode: qrCode(for: appStoreURL)
         )
@@ -120,25 +131,33 @@ enum ShareCardRenderer {
         }
     }
 
-    /// Frames every painted region; falls back to Japan when nothing is painted
-    private static func framing(for regions: [Region]) -> MKCoordinateRegion {
+    /// Frames the posts. Longitudes are unwrapped across the antimeridian
+    /// (a Tokyo + Hawaii user is framed over the Pacific, not the Atlantic),
+    /// with a minimum span so a single city still shows its prefecture, and
+    /// clamped so MapKit is never asked for more than it can draw.
+    static func framing(for locations: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
         let japan = MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 36.5, longitude: 137.5),
             span: MKCoordinateSpan(latitudeDelta: 18, longitudeDelta: 18)
         )
-        guard !regions.isEmpty else { return japan }
-        let minLat = regions.map(\.bounds.minLat).min()!, maxLat = regions.map(\.bounds.maxLat).max()!
-        let minLng = regions.map(\.bounds.minLng).min()!, maxLng = regions.map(\.bounds.maxLng).max()!
-        // A region spanning the antimeridian (Russia, Fiji, the US with Alaska)
-        // has a ~360° box; frame the world rather than a nonsense span
-        guard maxLng - minLng < 180 else {
-            return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 30, longitude: 140),
-                                      span: MKCoordinateSpan(latitudeDelta: 140, longitudeDelta: 300))
-        }
+        guard !locations.isEmpty else { return japan }
+
+        let lats = locations.map(\.latitude)
+        let plain = locations.map(\.longitude)
+        let shifted = plain.map { $0 < 0 ? $0 + 360 : $0 }
+        func span(_ v: [Double]) -> Double { (v.max() ?? 0) - (v.min() ?? 0) }
+        let lngs = span(shifted) < span(plain) ? shifted : plain
+
+        var centerLng = ((lngs.min()! + lngs.max()!) / 2)
+        if centerLng > 180 { centerLng -= 360 }
+        let lngSpan = min(max(span(lngs) * 1.4, 3), 180)
+        let latSpan = min(max(span(lats) * 1.4, 3), 150)
+        let half = latSpan / 2
+        let centerLat = min(max((lats.min()! + lats.max()!) / 2, -85 + half), 85 - half)
+
         return MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLng + maxLng) / 2),
-            span: MKCoordinateSpan(latitudeDelta: min(max((maxLat - minLat) * 1.3, 1.5), 170),
-                                   longitudeDelta: min(max((maxLng - minLng) * 1.3, 1.5), 350))
+            center: CLLocationCoordinate2D(latitude: centerLat, longitude: centerLng),
+            span: MKCoordinateSpan(latitudeDelta: latSpan, longitudeDelta: lngSpan)
         )
     }
 
@@ -216,13 +235,12 @@ struct MyMapShareCard: View {
     let qrCode: UIImage?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("My Map")
-                .font(.system(size: 30, weight: .bold))
+                .font(.system(size: 28, weight: .bold))
                 .foregroundColor(.white)
-                .padding(.top, 8)
 
-            MapImage(image: mapImage, height: 400)
+            MapImage(image: mapImage, height: 240)
 
             HStack(spacing: 28) {
                 stat("\(prefectureCount)", unit: "/\(RegionCatalog.prefectureCount)", label: "都道府県")
@@ -233,7 +251,9 @@ struct MyMapShareCard: View {
             Spacer(minLength: 0)
             CardFooter(qrCode: qrCode)
         }
-        .padding(15)
+        .padding(.horizontal, 15)
+        .padding(.top, ShareCardRenderer.storiesSafeTop)
+        .padding(.bottom, ShareCardRenderer.storiesSafeBottom)
         .background(MinimalDesign.Colors.background)
     }
 
@@ -258,12 +278,12 @@ struct PostShareCard: View {
     let qrCode: UIImage?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             if let photo {
                 Image(uiImage: photo)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .frame(height: 300)
+                    .frame(height: 190)
                     .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 18))
             }
@@ -272,7 +292,7 @@ struct PostShareCard: View {
                 Text(text)
                     .font(.system(size: photo == nil ? 26 : 17, weight: photo == nil ? .semibold : .regular))
                     .foregroundColor(.white)
-                    .lineLimit(photo == nil ? 9 : 3)
+                    .lineLimit(photo == nil ? 6 : 2)
             }
 
             HStack(spacing: 6) {
@@ -286,10 +306,12 @@ struct PostShareCard: View {
             .foregroundColor(.white.opacity(0.7))
 
             Spacer(minLength: 0)
-            MapImage(image: mapImage, height: 120)
+            MapImage(image: mapImage, height: 80)
             CardFooter(qrCode: qrCode)
         }
-        .padding(15)
+        .padding(.horizontal, 15)
+        .padding(.top, ShareCardRenderer.storiesSafeTop)
+        .padding(.bottom, ShareCardRenderer.storiesSafeBottom)
         .background(MinimalDesign.Colors.background)
     }
 }

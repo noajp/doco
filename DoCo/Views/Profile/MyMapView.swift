@@ -122,7 +122,7 @@ struct MyMapView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
-                    if let visited { shareRequest = .myMap(visited, postCount: posts.count) }
+                    if let visited { shareRequest = .myMap(visited, locations: posts.map(\.location)) }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 14, weight: .medium))
