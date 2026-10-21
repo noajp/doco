@@ -20,6 +20,8 @@ final class DoCoUITestsLaunchTests: XCTestCase {
     @MainActor
     func testLaunch() throws {
         let app = XCUIApplication()
+        // 本番に接続させない（TestEnvironment が --uitesting を見てテスト用クライアントにする）
+        app.launchArguments = ["--uitesting"]
         app.launch()
 
         // Insert steps here to perform after app launch but before taking a screenshot,
