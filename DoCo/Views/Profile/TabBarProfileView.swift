@@ -44,6 +44,7 @@ struct TabBarProfileView: View {
 
     @State private var selectedContentTab: ProfileContentTab = .photos
     @State private var showingMyMap = false
+    @State private var showingTrips = false
     /// 期限切れの自分の投稿をタップしたとき、マイマップでその投稿を開く
     @State private var myMapFocus: Post?
 
@@ -171,6 +172,7 @@ struct TabBarProfileView: View {
                         MyMapEntryRow(posts: viewModel.userPosts) {
                             showingMyMap = true
                         }
+                        TripsEntryRow { showingTrips = true }
                     }
 
                     // Content Tab Selector
@@ -286,6 +288,9 @@ struct TabBarProfileView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $showingTrips) {
+            TripsListView()
+        }
         .navigationDestination(isPresented: $showingMyMap) {
             MyMapView(posts: viewModel.userPosts)
         }

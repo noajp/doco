@@ -21,6 +21,9 @@ enum AppEvent: String {
     case myMapOpened = "my_map_opened"
     case shareCardOpened = "share_card_opened"
     case shareTapped = "share_tapped"
+    case groupCreated = "group_created"
+    case groupJoined = "group_joined"
+    case inviteLinkOpened = "invite_link_opened"
 }
 
 //###########################################################################

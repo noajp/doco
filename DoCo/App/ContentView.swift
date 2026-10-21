@@ -11,6 +11,13 @@ struct ContentView: View {
                 // サインイン不要でマイマップの見た目を確認するための DEBUG 専用入口
                 // （DoCo の Supabase は本番なので、シミュレータで実アカウントを作らない）
                 NavigationStack { MyMapView(posts: MyMapPreviewData.posts) }
+            } else if ProcessInfo.processInfo.environment["DOCO_PREVIEW"] == "trip" {
+                NavigationStack {
+                    TripMapView(trip: TripPreviewData.trip,
+                                previewPosts: TripPreviewData.posts, previewMembers: TripPreviewData.members)
+                }
+            } else if ProcessInfo.processInfo.environment["DOCO_PREVIEW"] == "trips" {
+                NavigationStack { TripsListView() }
             } else {
                 mainContent
             }
@@ -21,7 +28,7 @@ struct ContentView: View {
         .onAppear {
             ConsoleLogger.shared.forceLog("ContentView appeared - isAuthenticated: \(authManager.isAuthenticated)")
             #if DEBUG
-            if ProcessInfo.processInfo.environment["DOCO_PREVIEW"] == "mymap" { return }
+            if ["mymap", "trip", "trips"].contains(ProcessInfo.processInfo.environment["DOCO_PREVIEW"] ?? "") { return }
             // Dev auth (DOCO_DEV_AUTH=1) はここで起動する。以前は MainTabView.onAppear
             // のみで呼んでいたが、MainTabView は認証済みでないと表示されないため
             // 未ログイン状態からは永遠に発動しなかった（鶏と卵）。
