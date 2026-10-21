@@ -31,8 +31,8 @@ enum ShareCardRenderer {
 
     /// Instagram Stories draws its own UI over roughly the top 14% and bottom
     /// 20% of a 9:16 image, so the brand and QR code stay out of those bands
-    static let storiesSafeTop: CGFloat = 84
-    static let storiesSafeBottom: CGFloat = 124
+    static let storiesSafeTop: CGFloat = 90
+    static let storiesSafeBottom: CGFloat = 128
 
     // MARK: - My Map card
 
@@ -43,7 +43,7 @@ enum ShareCardRenderer {
         // Tokyo's box reaches Minamitorishima and France's reaches Réunion
         let mapImage = await snapshot(
             region: framing(for: locations),
-            size: CGSize(width: 330, height: 240),
+            size: CGSize(width: 330, height: 228),
             paint: regions
         )
         guard !Task.isCancelled else { return nil }
@@ -142,8 +142,16 @@ enum ShareCardRenderer {
         )
         guard !locations.isEmpty else { return japan }
 
-        let lats = locations.map(\.latitude)
-        let plain = locations.map(\.longitude)
+        // Snap to a 0.5° (~50 km) grid first. Framed on exact coordinates, a
+        // single post sits at the image centre and the outermost posts at known
+        // offsets, which would put someone's home on a shared card.
+        let grid = 0.5
+        let snapped = locations.map {
+            CLLocationCoordinate2D(latitude: ($0.latitude / grid).rounded() * grid,
+                                   longitude: ($0.longitude / grid).rounded() * grid)
+        }
+        let lats = snapped.map(\.latitude)
+        let plain = snapped.map(\.longitude)
         let shifted = plain.map { $0 < 0 ? $0 + 360 : $0 }
         func span(_ v: [Double]) -> Double { (v.max() ?? 0) - (v.min() ?? 0) }
         let lngs = span(shifted) < span(plain) ? shifted : plain
@@ -240,7 +248,7 @@ struct MyMapShareCard: View {
                 .font(.system(size: 28, weight: .bold))
                 .foregroundColor(.white)
 
-            MapImage(image: mapImage, height: 240)
+            MapImage(image: mapImage, height: 228)
 
             HStack(spacing: 28) {
                 stat("\(prefectureCount)", unit: "/\(RegionCatalog.prefectureCount)", label: "都道府県")
