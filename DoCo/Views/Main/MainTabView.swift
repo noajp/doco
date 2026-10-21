@@ -425,6 +425,7 @@ struct MainTabView: View {
         // 通知から来たときは他のオーバーレイを畳んでから遷移する
         showingSearch = false
         showingCreatePost = false
+        showingUserProfile = false
 
         switch route {
         case .profile(let userId):
@@ -439,10 +440,14 @@ struct MainTabView: View {
                 }
                 // 期限切れの投稿は公開マップにピンが無い。読めるのは作者本人だけ
                 // (RLS)なので、マイマップでその投稿を開く
+                // 端末時計とサーバーの now() はずれ得るので、自分の投稿であることを
+                // 一覧で確かめてからマイマップへ回す
                 if post.isExpired {
                     let ownPosts = await PostService.shared.fetchOwnPosts()
-                    myMapRoute = MyMapRoute(posts: ownPosts.isEmpty ? [post] : ownPosts, focus: post)
-                    return
+                    if ownPosts.contains(where: { $0.id == post.id }) {
+                        myMapRoute = MyMapRoute(posts: ownPosts, focus: post)
+                        return
+                    }
                 }
                 // 投稿の場所へマップを寄せる(投稿カードはピンとして出る)
                 mapManager.focusOnLocation(post.location, zoomLevel: 0.005)
