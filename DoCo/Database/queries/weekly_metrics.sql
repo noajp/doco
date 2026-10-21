@@ -18,7 +18,7 @@ with weeks as (
   )) at time zone 'Asia/Tokyo' as week
 )
 select
-  w.week::date as week_of,
+  (w.week at time zone 'Asia/Tokyo')::date as week_of,
   (select count(distinct user_id) from app_events e where e.name = 'app_open' and e.created_at >= w.week and e.created_at < w.week + interval '1 week') as wau,
   (select count(distinct user_id) from posts p where p.created_at >= w.week and p.created_at < w.week + interval '1 week') as posters,
   round(
