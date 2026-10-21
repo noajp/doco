@@ -19,6 +19,9 @@ class SupabaseManager {
 
     private var _client: SupabaseClient?
     private var _configurationError: Error?
+    /// The URL the client was built with (the SDK keeps its own copy internal).
+    /// Lets tests assert they are not pointed at production.
+    private(set) var clientURL: URL?
 
     private init() {
         // The client is created lazily on first access via `client` /
@@ -29,12 +32,32 @@ class SupabaseManager {
 
     @MainActor
     private func initializeClient() {
+        // テスト実行中は本番に一切つながないクライアントを作る（TestEnvironment 参照）
+        if TestEnvironment.isRunningTests {
+            let url = TestEnvironment.supabaseURL
+            precondition(
+                !TestEnvironment.isProduction(url),
+                "Tests must never talk to the production Supabase project (\(TestEnvironment.productionHost))"
+            )
+            logger.info("Test run: Supabase client points at \(url.host ?? "?") with in-memory session storage")
+            clientURL = url
+            _client = SupabaseClient(
+                supabaseURL: url,
+                supabaseKey: TestEnvironment.supabaseAnonKey,
+                options: SupabaseClientOptions(
+                    auth: SupabaseClientOptions.AuthOptions(storage: InMemoryAuthStorage())
+                )
+            )
+            return
+        }
+
         let urlString = SecureConfig.shared.supabaseURLSync()
         guard let url = URL(string: urlString), !urlString.isEmpty else {
             logger.error("Invalid Supabase URL configuration: \(urlString)")
             _configurationError = SupabaseConfigurationError.invalidURL(urlString)
             return
         }
+        clientURL = url
         let key = SecureConfig.shared.supabaseAnonKey
         // Persist the session (access + refresh token) device-only so it is excluded from
         // backups / device migration (security #8). The SDK default stores it AfterFirstUnlock

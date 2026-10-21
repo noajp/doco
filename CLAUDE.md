@@ -155,6 +155,12 @@ mcp__supabase__execute_sql project_id: kkznkqshpdzlhtuawasm query: "..."
 mcp__supabase__apply_migration project_id: kkznkqshpdzlhtuawasm name: "..." query: "..."
 ```
 
+### Test
+テスト中の Supabase クライアントは本番に一切つながらない（`TestEnvironment` / `SupabaseManager`）。既定はローカル Supabase（`supabase start` → `http://127.0.0.1:54321`）、別の向き先は `DOCO_TEST_SUPABASE_URL` / `DOCO_TEST_SUPABASE_ANON_KEY`。本番ホストを指定するとテストは即停止する。
+```bash
+xcodebuild test -project DoCo.xcodeproj -scheme DoCo -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -only-testing:DoCoTests
+```
+
 ### Build
 ```bash
 cd /Users/nakanotakanori/Dev/DoCo
