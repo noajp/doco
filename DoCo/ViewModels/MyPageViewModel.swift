@@ -226,15 +226,7 @@ final class MyPageViewModel: ObservableObject {
                     userProfile = profile
 
                     // プロフィールが見つかった場合のみ、投稿データを読み込む
-                    let postsResult = try await client
-                        .from("posts")
-                        .select()
-                        .eq("user_id", value: userId)
-                        .order("created_at", ascending: false)
-                        .execute()
-
-                    let posts = try? decoder.decode([Post].self, from: postsResult.data)
-                    userPosts = posts ?? []
+                    userPosts = await PostService.shared.fetchOwnPosts()
                     postsCount = userPosts.count
                 } else {
                     logger.warning("Profile still not found after retry")
@@ -566,15 +558,14 @@ final class MyPageViewModel: ObservableObject {
             }
 
 
-            // Load user's posts
-            let postsResult = try await client
-                .from("posts")
-                .select()
-                .eq("user_id", value: userId)
-                .order("created_at", ascending: false)
-                .execute()
-
-            let posts = (try? decoder.decode([Post].self, from: postsResult.data)) ?? []
+            // Load user's posts through the masking posts_feed view: reading the
+            // posts table here listed this user's anonymous posts on their profile
+            // 自分のプロフィールを他画面(いいね一覧・フォロー一覧など)から開いた場合も
+            // ここに来る。自分なら匿名投稿・期限切れを含む自分用の取得を使う
+            let isSelf = userId.lowercased() == AuthManager.shared.currentUser?.id.lowercased()
+            let posts = isSelf
+                ? await PostService.shared.fetchOwnPosts()
+                : await PostService.shared.fetchUserPosts(userId: userId)
 
             // Load follower/following counts
             let followers = await SupabaseService.shared.getFollowerCount(userId: userId)
