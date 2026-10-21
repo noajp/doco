@@ -705,6 +705,7 @@ class PostService: ObservableObject {
                 .from("posts")
                 .insert(postData)
                 .execute()
+            Analytics.log(.postCreated, ["kind": imageUrl == nil ? "text" : "photo"])
 
             // 成功したら新しい投稿をローカル配列に追加
 

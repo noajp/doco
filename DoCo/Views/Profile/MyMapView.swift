@@ -98,6 +98,7 @@ struct MyMapView: View {
                     .padding(12)
             }
         }
+        .onAppear { Analytics.log(.myMapOpened) }
         .task(id: posts.map(\.id)) {
             // 座標だけを渡してメインスレッド外で判定する（境界データの初回読み込みも含む）
             let locations = posts.map(\.location)
