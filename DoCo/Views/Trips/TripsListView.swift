@@ -58,12 +58,21 @@ struct TripsListView: View {
     @State private var trips: [Trip] = []
     @State private var isLoading = true
     @State private var showingCreate = false
+    @State private var loadFailed = false
 
     var body: some View {
         Group {
             if isLoading {
                 ProgressView().tint(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if loadFailed && trips.isEmpty {
+                VStack(spacing: 12) {
+                    Text("Couldn't load your trips.")
+                        .foregroundColor(.white.opacity(0.8))
+                    Button("Try again") { Task { await reload() } }
+                        .foregroundColor(.white)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if trips.isEmpty {
                 emptyState
             } else {
@@ -152,7 +161,13 @@ struct TripsListView: View {
     }
 
     private func reload() async {
-        trips = await TripService.shared.fetchTrips()
+        do {
+            trips = try await TripService.shared.fetchTrips()
+            loadFailed = false
+        } catch {
+            SecureLogger.shared.error("TripsListView.reload: \(error.localizedDescription)")
+            loadFailed = true
+        }
         isLoading = false
     }
 }

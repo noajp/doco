@@ -1,7 +1,7 @@
 //======================================================================
 // MARK: - TripMapView.swift
-// Purpose: One trip, everyone's posts on one map; attach yours; when the
-//          trip is over, the posts are joined in order as the route
+// Purpose: One trip, everyone's posts on one map, joined in time order as
+//          the route; attach yours
 // Path: DoCo/Views/Trips/TripMapView.swift
 //======================================================================
 
@@ -167,7 +167,12 @@ struct TripMapView: View {
         }
         async let loadedPosts = TripService.shared.fetchPosts(of: trip)
         async let loadedMembers = TripService.shared.fetchMembers(of: trip)
-        posts = await loadedPosts
+        do {
+            posts = try await loadedPosts
+        } catch {
+            SecureLogger.shared.error("TripMapView.reload: \(error.localizedDescription)")
+            errorMessage = "Couldn't load this trip. Pull back and try again."
+        }
         members = await loadedMembers
         isLoading = false
         if !posts.isEmpty {
@@ -191,7 +196,8 @@ struct TripMapView: View {
             onRemoved(trip)
             dismiss()
         } catch {
-            errorMessage = isOwner ? "Couldn't delete the trip." : "Couldn't leave the trip."
+            errorMessage = (error as? TripService.TripError)?.localizedDescription
+                ?? (isOwner ? "Couldn't delete the trip." : "Couldn't leave the trip.")
         }
     }
 }

@@ -45,7 +45,8 @@ struct Trip: Identifiable, Hashable, Decodable {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
         f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .current
+        // autoupdating: a formatter created before a flight must not keep the old zone
+        f.timeZone = .autoupdatingCurrent
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
@@ -61,6 +62,15 @@ struct Trip: Identifiable, Hashable, Decodable {
     func contains(_ date: Date) -> Bool {
         let end = Calendar.current.date(byAdding: .day, value: 1, to: endsOn) ?? endsOn
         return date >= startsOn && date < end
+    }
+
+    /// The trip's days padded by 14 hours each side, for choosing which of
+    /// your posts to attach: the trip's days were picked in the zone you were
+    /// in, and you may be looking from another one now
+    func containsLoosely(_ date: Date) -> Bool {
+        let pad: TimeInterval = 14 * 3600
+        let end = (Calendar.current.date(byAdding: .day, value: 1, to: endsOn) ?? endsOn).addingTimeInterval(pad)
+        return date >= startsOn.addingTimeInterval(-pad) && date < end
     }
 
     var isOngoing: Bool { contains(Date()) }
@@ -91,12 +101,13 @@ final class TripService {
     static let maxDays = 90
 
     enum TripError: LocalizedError {
-        case invalidName, invalidDates, notSignedIn
+        case invalidName, invalidDates, notSignedIn, notAllowed
         var errorDescription: String? {
             switch self {
             case .invalidName: return "Give the trip a name (up to \(TripService.maxNameLength) characters)."
             case .invalidDates: return "The trip must end on or after it starts, within \(TripService.maxDays) days."
             case .notSignedIn: return "Please sign in again."
+            case .notAllowed: return "You can't do that on this trip."
             }
         }
     }
@@ -106,16 +117,11 @@ final class TripService {
 
     // MARK: - Trips
 
-    func fetchTrips() async -> [Trip] {
-        do {
-            return try await client.from("trips")
-                .select("id,owner_id,name,starts_on,ends_on")
-                .order("starts_on", ascending: false)
-                .execute().value
-        } catch {
-            logger.error("TripService.fetchTrips: \(error.localizedDescription)")
-            return []
-        }
+    func fetchTrips() async throws -> [Trip] {
+        try await client.from("trips")
+            .select("id,owner_id,name,starts_on,ends_on")
+            .order("starts_on", ascending: false)
+            .execute().value
     }
 
     /// Creates the trip (the owner becomes a member by trigger), then adds members
@@ -127,36 +133,46 @@ final class TripService {
         guard days >= 0, days <= Self.maxDays else { throw TripError.invalidDates }
         guard AuthManager.shared.isAuthenticated else { throw TripError.notSignedIn }
 
-        struct NewTrip: Encodable { let name: String; let starts_on: String; let ends_on: String }
+        // One transaction on the server: the trip and its members, or nothing
+        nonisolated struct Params: Encodable, Sendable {
+            let p_name: String
+            let p_starts_on: String
+            let p_ends_on: String
+            let p_member_ids: [String]
+        }
+        let tripId: UUID = try await client
+            .rpc("create_trip", params: Params(
+                p_name: name,
+                p_starts_on: Trip.dayFormatter.string(from: startsOn),
+                p_ends_on: Trip.dayFormatter.string(from: endsOn),
+                p_member_ids: memberIds))
+            .execute().value
         let trip: Trip = try await client.from("trips")
-            .insert(NewTrip(name: name,
-                            starts_on: Trip.dayFormatter.string(from: startsOn),
-                            ends_on: Trip.dayFormatter.string(from: endsOn)),
-                    returning: .representation)
             .select("id,owner_id,name,starts_on,ends_on")
+            .eq("id", value: tripId.uuidString)
             .single()
             .execute().value
-
-        if !memberIds.isEmpty {
-            struct NewMember: Encodable { let trip_id: UUID; let user_id: String }
-            try await client.from("trip_members")
-                .insert(memberIds.map { NewMember(trip_id: trip.id, user_id: $0) }, returning: .minimal)
-                .execute()
-        }
         Analytics.log(.groupCreated, ["members": "\(memberIds.count + 1)"])
         return trip
     }
 
+    /// RLS turns a forbidden delete into "0 rows", not an error; treat that as a failure
+    private struct Deleted: Decodable { let trip_id: UUID? }
+
     func deleteTrip(_ trip: Trip) async throws {
-        try await client.from("trips").delete().eq("id", value: trip.id.uuidString).execute()
+        struct Row: Decodable { let id: UUID }
+        let rows: [Row] = try await client.from("trips").delete()
+            .eq("id", value: trip.id.uuidString).select("id").execute().value
+        if rows.isEmpty { throw TripError.notAllowed }
     }
 
     func leaveTrip(_ trip: Trip) async throws {
         guard let me = AuthManager.shared.currentUser?.id else { throw TripError.notSignedIn }
-        try await client.from("trip_members").delete()
+        let rows: [Deleted] = try await client.from("trip_members").delete()
             .eq("trip_id", value: trip.id.uuidString)
             .eq("user_id", value: me.lowercased())
-            .execute()
+            .select("trip_id").execute().value
+        if rows.isEmpty { throw TripError.notAllowed }
     }
 
     // MARK: - Members
@@ -195,61 +211,55 @@ final class TripService {
 
     // MARK: - Posts
 
-    /// Every post attached to the trip, with author names (via posts_feed)
-    func fetchPosts(of trip: Trip) async -> [Post] {
-        do {
-            struct Link: Decodable { let post_id: String }
-            let links: [Link] = try await client.from("trip_posts")
-                .select("post_id").eq("trip_id", value: trip.id.uuidString).execute().value
-            let ids = links.map(\.post_id)
-            guard !ids.isEmpty else { return [] }
-
-            struct Row: Decodable {
-                let id: UUID
-                let user_id: UUID
-                let content: String?
-                let image_url: String?
-                let location_name: String?
-                let latitude: Double
-                let longitude: Double
-                let created_at: Date
-                let expires_at: Date?
-                let display_name: String?
-                let avatar_url: String?
-                let userid: String?
-            }
-            let response = try await client.from("posts_feed")
-                .select("id,user_id,content,image_url,location_name,latitude,longitude,created_at,expires_at,display_name,avatar_url,userid")
-                .in("id", values: ids)
-                .order("created_at", ascending: true)
-                .execute()
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode([Row].self, from: response.data).map { row in
-                Post(
-                    id: row.id,
-                    createdAt: row.created_at,
-                    expiresAt: row.expires_at,
-                    location: CLLocationCoordinate2D(latitude: row.latitude, longitude: row.longitude),
-                    locationName: row.location_name,
-                    imageUrl: row.image_url,
-                    text: row.content ?? "",
-                    authorName: row.display_name ?? "Member",
-                    authorId: row.user_id.uuidString,
-                    authorUserId: row.userid,
-                    authorAvatarUrl: row.avatar_url
-                )
-            }
-        } catch {
-            logger.error("TripService.fetchPosts: \(error.localizedDescription)")
-            return []
+    /// Every post attached to the trip, with authors. trip_feed() checks
+    /// membership and drops anonymous posts and blocked authors on the server.
+    func fetchPosts(of trip: Trip) async throws -> [Post] {
+        struct Row: Decodable {
+            let id: UUID
+            let user_id: UUID
+            let content: String?
+            let image_url: String?
+            let location_name: String?
+            let latitude: Double
+            let longitude: Double
+            let created_at: Date
+            let expires_at: Date?
+            let display_name: String?
+            let avatar_url: String?
+            let userid: String?
+        }
+        let response = try await client
+            .rpc("trip_feed", params: ["p_trip": trip.id.uuidString])
+            .execute()
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            let withFraction = ISO8601DateFormatter()
+            withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let date = withFraction.date(from: raw) ?? ISO8601DateFormatter().date(from: raw) { return date }
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "bad date \(raw)"))
+        }
+        return try decoder.decode([Row].self, from: response.data).map { row in
+            Post(
+                id: row.id,
+                createdAt: row.created_at,
+                expiresAt: row.expires_at,
+                location: CLLocationCoordinate2D(latitude: row.latitude, longitude: row.longitude),
+                locationName: row.location_name,
+                imageUrl: row.image_url,
+                text: row.content ?? "",
+                authorName: row.display_name ?? "Member",
+                authorId: row.user_id.uuidString,
+                authorUserId: row.userid,
+                authorAvatarUrl: row.avatar_url
+            )
         }
     }
 
     /// Your own posts you could attach: made during the trip, not anonymous
     func attachableOwnPosts(for trip: Trip, excluding attached: Set<UUID>) async -> [Post] {
         await PostService.shared.fetchOwnPosts()
-            .filter { !$0.isAnonymous && trip.contains($0.createdAt) && !attached.contains($0.id) }
+            .filter { !$0.isAnonymous && trip.containsLoosely($0.createdAt) && !attached.contains($0.id) }
     }
 
     func attach(_ posts: [Post], to trip: Trip) async throws {
@@ -261,9 +271,10 @@ final class TripService {
     }
 
     func detach(_ post: Post, from trip: Trip) async throws {
-        try await client.from("trip_posts").delete()
+        let rows: [Deleted] = try await client.from("trip_posts").delete()
             .eq("trip_id", value: trip.id.uuidString)
             .eq("post_id", value: post.id.uuidString)
-            .execute()
+            .select("trip_id").execute().value
+        if rows.isEmpty { throw TripError.notAllowed }
     }
 }
