@@ -54,6 +54,7 @@ struct PrivacyPolicyView: View {
                     • Name / Username
                     • Email Addresses
                     • Location Data (for posting on map)
+                    • Usage Events: a short record of actions such as opening the app, creating a post, opening My Map or sharing a card. These are linked to your account, contain no location or post content, are used only to understand and improve DoCo, are never shared with third parties, and are deleted when you delete your account.
 
                     We also collect information from mobile devices for a better user experience, although these features are completely optional:
 

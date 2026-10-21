@@ -43,6 +43,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 struct DoCoApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
+    /// iOS は background → inactive → active と遷移するので、直前の状態ではなく
+    /// 「バックグラウンドを経由したか」で前面復帰を判定する
+    @State private var cameFromBackground = false
 
     // MARK: - Environment Objects (Shared Singletons)
     @StateObject private var authManager = AuthManager.shared
@@ -230,11 +233,22 @@ struct DoCoApp: App {
                     }
                 }
         }
+        .onChange(of: authManager.isAuthenticated) { _, isAuthenticated in
+            // コールドスタートではセッション復元が .active より後に終わるため、
+            // サインイン状態になった時点を1回の起動として数える（新規サインインも同じ）
+            if isAuthenticated { Analytics.log(.appOpen) }
+        }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background { cameFromBackground = true }
             // 起動直後は回線が不安定でトークン登録が落ちることがある。
             // 前面に戻るたびに未同期分を拾い直す(同期済みなら何もしない)
             if phase == .active {
                 Task { await PushNotificationService.shared.refreshOnForeground() }
+                // 通知センターやシステムのアラートを閉じただけの .active は数えない
+                if cameFromBackground {
+                    cameFromBackground = false
+                    Analytics.log(.appOpen)
+                }
             }
         }
     }
