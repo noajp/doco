@@ -235,6 +235,19 @@ struct ExpiryBadge: View {
 }
 
 //###########################################################################
+// MARK: - My Map Route
+// Function: MyMapRoute
+// Overview: What to show when My Map is opened from outside the profile
+//           (a push notification about an expired post)
+//###########################################################################
+
+struct MyMapRoute: Identifiable {
+    let id = UUID()
+    let posts: [Post]
+    let focus: Post?
+}
+
+//###########################################################################
 // MARK: - My Map Entry Row
 // Function: MyMapEntryRow
 // Overview: The own-profile entry point to My Map, with how much is on it
