@@ -79,8 +79,11 @@ nonisolated final class RegionCatalog: Sendable {
     func locate(_ c: CLLocationCoordinate2D) -> (country: Region?, prefecture: Region?) {
         let country = countries.first(where: { contains($0, c) })
             ?? nearest(c, in: countries, tolerance: 0.25)
+        // Japan's country outline drops remote islands (Ogasawara, Izu, Kerama) that
+        // the prefecture outlines keep, so with no country match a nearby prefecture
+        // still decides. A foreign coastal post already matched its own country.
         let prefectureCandidate = prefectures.first(where: { contains($0, c) })
-        // Japan's country outline drops some islands the prefecture outlines keep
+            ?? (country == nil ? nearest(c, in: prefectures, tolerance: 0.3) : nil)
         let inJapan = country?.id == Self.japanID || (country == nil && prefectureCandidate != nil)
         guard inJapan else { return (country, nil) }
         let prefecture = prefectureCandidate ?? nearest(c, in: prefectures, tolerance: nil)
