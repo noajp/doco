@@ -22,6 +22,8 @@ struct MyMapView: View {
 
     @State private var cameraPosition: MapCameraPosition
     @State private var selectedPost: Post?
+    /// 投稿から塗った都道府県・国。境界データの読み込みと判定はメインスレッド外で行う
+    @State private var visited: VisitedRegions?
 
     /// - Parameters:
     ///   - posts: the author's own posts (from the profile's view model)
@@ -61,6 +63,14 @@ struct MyMapView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             Map(position: $cameraPosition) {
+                if let visited {
+                    ForEach(visited.prefectures) { region in
+                        filled(region)
+                    }
+                    ForEach(visited.countries) { region in
+                        filled(region)
+                    }
+                }
                 ForEach(posts) { post in
                     Annotation("", coordinate: post.location) {
                         pin(for: post)
@@ -82,6 +92,22 @@ struct MyMapView: View {
                     .padding(.bottom, 40)
             }
         }
+        .overlay(alignment: .topLeading) {
+            if let visited, !posts.isEmpty {
+                MyMapStatsChip(visited: visited)
+                    .padding(12)
+            }
+        }
+        .task(id: posts.map(\.id)) {
+            // 座標だけを渡してメインスレッド外で判定する（境界データの初回読み込みも含む）
+            let locations = posts.map(\.location)
+            let result = await Task.detached(priority: .userInitiated) {
+                VisitedRegions(locations: locations)
+            }.value
+            // .task のキャンセルは detached には伝わらないので、古い結果で上書きしない
+            guard !Task.isCancelled else { return }
+            visited = result
+        }
         .animation(.easeInOut(duration: 0.2), value: selectedPost?.id)
         .navigationTitle("My Map")
         .navigationBarTitleDisplayMode(.inline)
@@ -99,6 +125,21 @@ struct MyMapView: View {
                         .foregroundColor(.white.opacity(0.6))
                 }
             }
+        }
+    }
+
+    //###########################################################################
+    // MARK: - Filled Regions
+    // Function: filled(_:)
+    // Overview: A visited prefecture or country, painted in DoCo red
+    //###########################################################################
+
+    @MapContentBuilder
+    private func filled(_ region: Region) -> some MapContent {
+        ForEach(Array(region.rings.enumerated()), id: \.offset) { _, ring in
+            MapPolygon(coordinates: ring)
+                .foregroundStyle(MinimalDesign.Colors.accentRed.opacity(0.28))
+                .stroke(MinimalDesign.Colors.accentRed.opacity(0.7), lineWidth: 1)
         }
     }
 
@@ -141,6 +182,58 @@ struct MyMapView: View {
         .padding(16)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
         .padding(.horizontal, 24)
+    }
+}
+
+//###########################################################################
+// MARK: - My Map Stats Chip
+// Function: MyMapStatsChip
+// Overview: How much of the map is filled in — prefectures out of 47, and
+//           countries. Tapping lists them.
+//###########################################################################
+
+struct MyMapStatsChip: View {
+    let visited: VisitedRegions
+    @State private var expanded = false
+
+    var body: some View {
+        Button { expanded.toggle() } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 14) {
+                    stat(value: "\(visited.prefectures.count)", unit: "/\(RegionCatalog.prefectureCount)", label: "Prefectures")
+                    stat(value: "\(visited.countryCount)", unit: "", label: visited.countryCount == 1 ? "Country" : "Countries")
+                }
+                if expanded {
+                    Text(names)
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.8))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 240, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .environment(\.colorScheme, .dark)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel("\(visited.prefectures.count) of \(RegionCatalog.prefectureCount) prefectures, \(visited.countryCount) \(visited.countryCount == 1 ? "country" : "countries")")
+    }
+
+    private func stat(value: String, unit: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(value).font(.system(size: 20, weight: .bold))
+                Text(unit).font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.6))
+            }
+            Text(label).font(.system(size: 10, weight: .medium)).foregroundColor(.white.opacity(0.6))
+        }
+        .foregroundColor(.white)
+    }
+
+    private var names: String {
+        let all = visited.prefectures.map(\.nameJa) + visited.countries.map(\.nameJa)
+        return all.isEmpty ? "None of your posts are in a mapped area yet" : all.joined(separator: "・")
     }
 }
 
@@ -329,6 +422,9 @@ enum MyMapPreviewData {
             post("Quiet Sunday", "Kichijoji", 35.703, 139.579, daysAgo: 20),
             post("Bay lights", "Odaiba", 35.627, 139.776, daysAgo: 35, photo: true),
             post("Old bookshops", "Jimbocho", 35.696, 139.758, daysAgo: 48),
+            post("Hot springs", "Hakone", 35.232, 139.024, daysAgo: 60, photo: true),
+            post("Temples", "Kyoto", 35.011, 135.768, daysAgo: 90, photo: true),
+            post("Night market", "Taipei", 25.033, 121.565, daysAgo: 120, photo: true),
         ]
     }()
 }
