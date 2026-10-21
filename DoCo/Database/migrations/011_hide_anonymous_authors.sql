@@ -92,6 +92,9 @@ where
   );
 
 alter view public.posts_feed set (security_invoker = false);
+-- The view now runs as its owner (RLS bypassed), so make sure caller-supplied
+-- filters cannot be evaluated before the visibility WHERE
+alter view public.posts_feed set (security_barrier = true);
 revoke insert, update, delete, truncate, references, trigger on public.posts_feed from anon, authenticated;
 -- Signed-out clients could not read posts_feed before (anon has no SELECT on
 -- profiles, which the invoker view needed). Keep it that way now that the
