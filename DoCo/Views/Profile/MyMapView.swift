@@ -24,6 +24,7 @@ struct MyMapView: View {
     @State private var selectedPost: Post?
     /// 投稿から塗った都道府県・国。境界データの読み込みと判定はメインスレッド外で行う
     @State private var visited: VisitedRegions?
+    @State private var shareRequest: ShareCardRequest?
 
     /// - Parameters:
     ///   - posts: the author's own posts (from the profile's view model)
@@ -83,7 +84,7 @@ struct MyMapView: View {
             .ignoresSafeArea(edges: .bottom)
 
             if let post = selectedPost {
-                MyMapPostCard(post: post) { selectedPost = nil }
+                MyMapPostCard(post: post, onShare: { shareRequest = .post(post) }) { selectedPost = nil }
                     .padding(.horizontal, 12)
                     .padding(.bottom, 24)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -115,7 +116,21 @@ struct MyMapView: View {
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        .sheet(item: $shareRequest) { request in
+            ShareCardSheet(request: request)
+        }
         .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    if let visited { shareRequest = .myMap(visited, postCount: posts.count) }
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.white)
+                }
+                .disabled(visited == nil || posts.isEmpty)
+                .accessibilityLabel("Share My Map")
+            }
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
                     Text("My Map")
@@ -247,6 +262,7 @@ struct MyMapStatsChip: View {
 
 struct MyMapPostCard: View {
     let post: Post
+    var onShare: (() -> Void)? = nil
     let onClose: () -> Void
 
     var body: some View {
@@ -286,6 +302,16 @@ struct MyMapPostCard: View {
             }
 
             Spacer(minLength: 0)
+
+            if let onShare {
+                Button(action: onShare) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                        .frame(width: 28, height: 28)
+                }
+                .accessibilityLabel("Share this post")
+            }
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
