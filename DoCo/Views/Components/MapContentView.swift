@@ -85,7 +85,7 @@ struct MapContentView: View {
                 }
             }
         }
-        .mapStyle(.hybrid(elevation: .realistic, pointsOfInterest: .all))
+        .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .all))
         .mapFeatureSelectionAccessory(.callout())
     }
 

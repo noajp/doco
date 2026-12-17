@@ -18,6 +18,9 @@ struct ContentView: View {
                 }
             } else if ProcessInfo.processInfo.environment["DOCO_PREVIEW"] == "trips" {
                 NavigationStack { TripsListView() }
+            } else if ProcessInfo.processInfo.environment["DOCO_PREVIEW"] == "store" {
+                // 地図1枚の売場UI（モックデータのみ・通信なし）
+                StoreMapView()
             } else {
                 mainContent
             }
@@ -28,7 +31,7 @@ struct ContentView: View {
         .onAppear {
             ConsoleLogger.shared.forceLog("ContentView appeared - isAuthenticated: \(authManager.isAuthenticated)")
             #if DEBUG
-            if ["mymap", "trip", "trips"].contains(ProcessInfo.processInfo.environment["DOCO_PREVIEW"] ?? "") { return }
+            if ["mymap", "trip", "trips", "store"].contains(ProcessInfo.processInfo.environment["DOCO_PREVIEW"] ?? "") { return }
             // Dev auth (DOCO_DEV_AUTH=1) はここで起動する。以前は MainTabView.onAppear
             // のみで呼んでいたが、MainTabView は認証済みでないと表示されないため
             // 未ログイン状態からは永遠に発動しなかった（鶏と卵）。
