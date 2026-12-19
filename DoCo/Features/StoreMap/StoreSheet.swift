@@ -16,10 +16,13 @@ struct StoreSheet: View {
         }
         .frame(maxWidth: .infinity, minHeight: 236, alignment: .topLeading)
         .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 28)
-        .background(StoreMapStyle.surface,
-                    in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
-        .shadow(color: StoreMapStyle.cardShadow, radius: 20, y: -4)
-        .ignoresSafeArea(edges: .bottom)
+        // 背景だけを画面の下端まで伸ばす（中身はホームインジケータの上に残す）
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                .fill(StoreMapStyle.surface)
+                .shadow(color: StoreMapStyle.cardShadow, radius: 20, y: -4)
+                .ignoresSafeArea(edges: .bottom)
+        }
         .animation(.snappy, value: viewModel.phase)
     }
 

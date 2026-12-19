@@ -42,9 +42,9 @@ enum StoreMapMockData {
 
     private static var supermarketFloors: [StoreFloor] {
         [
-            .standard(id: "3F", name: "家電・インテリア", entranceLabel: "エスカレーター",
+            .standard(id: "3F", name: "家電・インテリア", entranceLabel: "エスカ",
                       shelfNames: ["照明", "配線", "スマホ用品", "調理家電", "季節家電", "寝具", "インテリア", "工具"]),
-            .standard(id: "2F", name: "日用品", entranceLabel: "エスカレーター",
+            .standard(id: "2F", name: "日用品", entranceLabel: "エスカ",
                       shelfNames: ["日用品", "洗剤", "文具", "キッチン", "掃除用品", "電池・電球", "衛生用品", "化粧品"]),
             .standard(id: "1F", name: "食品", entranceLabel: "入口",
                       shelfNames: ["青果", "精肉", "鮮魚", "惣菜", "パン", "乳製品", "菓子", "飲料"], fridgeAt: 5)

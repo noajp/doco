@@ -65,6 +65,8 @@ struct StoreMapView: View {
         // Apple マップにもともとあるお店のアイコンも出して、タップできるようにする
         .mapStyle(.standard(elevation: .realistic, emphasis: .muted,
                             pointsOfInterest: .including([.store, .pharmacy, .foodMarket, .bakery])))
+        // 既定のコンパスが上のステータスバーと重なるので出さない
+        .mapControls { }
         .ignoresSafeArea()
     }
 
@@ -119,10 +121,13 @@ struct StoreMapView: View {
             .scrollClipDisabled()
         }
         .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 26)
-        .background(StoreMapStyle.surface,
-                    in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
-        .shadow(color: StoreMapStyle.cardShadow, radius: 20, y: -4)
-        .ignoresSafeArea(edges: .bottom)
+        // 背景だけを画面の下端まで伸ばす（中身はホームインジケータの上に残す）
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                .fill(StoreMapStyle.surface)
+                .shadow(color: StoreMapStyle.cardShadow, radius: 20, y: -4)
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 
     // MARK: - Store
