@@ -14,6 +14,8 @@ struct StoreMapView: View {
     @FocusState private var searchFocused: Bool
     @State private var showingSettings = false
     @State private var showingAuth = false
+    /// 下のカードの高さ。地図の「Apple Maps」ロゴと「Legal」をカードの上に出すのに使う
+    @State private var bottomCardHeight: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -30,10 +32,12 @@ struct StoreMapView: View {
                     storeBody
                         .transition(.scale(scale: 0.4).combined(with: .opacity))
                     StoreSheet(viewModel: viewModel)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomCardHeight = $0 }
                 } else {
                     cityHeader
                     Spacer()
                     citySheet
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomCardHeight = $0 }
                 }
             }
             .animation(.smooth(duration: 0.45), value: viewModel.openStoreID)
@@ -67,6 +71,8 @@ struct StoreMapView: View {
                             pointsOfInterest: .including([.store, .pharmacy, .foodMarket, .bakery])))
         // 既定のコンパスが上のステータスバーと重なるので出さない
         .mapControls { }
+        // Apple Maps のロゴと Legal リンクは隠してはいけないので、下のカードの分だけ地図の安全領域を広げる
+        .safeAreaPadding(.bottom, bottomCardHeight)
         .ignoresSafeArea()
     }
 
