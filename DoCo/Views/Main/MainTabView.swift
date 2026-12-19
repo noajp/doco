@@ -339,15 +339,7 @@ struct MainTabView: View {
                     filterGlyph
                 }
 
-                tabBarButton(isActive: showingCreatePost) {
-                    if showingFilterPanel {
-                        withAnimation(.easeInOut(duration: 0.2)) { showingFilterPanel = false }
-                    }
-                    handleTabSelection(.post)
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .medium))
-                }
+                // 投稿機能は外した（投稿の「＋」ボタンと投稿画面を出さない）
 
                 tabBarButton(isActive: false) {
                     handleTabSelection(.location)
@@ -525,17 +517,6 @@ struct MainTabView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.move(edge: .trailing))
             .zIndex(100)
-        }
-
-        // Create Post overlay
-        if showingCreatePost {
-            CreatePostView(
-                isPresented: $showingCreatePost,
-                mapManager: mapManager,
-                initialLocation: tappedLocation
-            )
-            .transition(.opacity)
-            .animation(.easeInOut(duration: 0.3), value: showingCreatePost)
         }
 
         // 投稿失敗トースト: CreatePostViewは送信前に閉じるため、
