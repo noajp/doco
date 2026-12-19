@@ -31,8 +31,12 @@ struct SoftCard: ViewModifier {
     var radius: CGFloat = 22
     func body(content: Content) -> some View {
         content
-            .background(StoreMapStyle.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .shadow(color: StoreMapStyle.cardShadow, radius: 18, y: 6)
+            // 影は台紙だけにつける（content 全体につけると、中の文字や間取りにも影が出る）
+            .background {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(StoreMapStyle.surface)
+                    .shadow(color: StoreMapStyle.cardShadow, radius: 18, y: 6)
+            }
     }
 }
 

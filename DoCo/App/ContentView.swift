@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 
 struct ContentView: View {
     @EnvironmentObject var authManager: AuthManager
@@ -21,6 +22,12 @@ struct ContentView: View {
             } else if ProcessInfo.processInfo.environment["DOCO_PREVIEW"] == "store" {
                 // 地図1枚の売場UI（モックデータのみ・通信なし）
                 StoreMapView()
+            } else if ProcessInfo.processInfo.environment["DOCO_PREVIEW"] == "floormap" {
+                // メインの地図だけを吉祥寺で開く。お店を押してフロアマップを試すための入口
+                FloorMapPreviewMap()
+            } else if ProcessInfo.processInfo.environment["DOCO_PREVIEW"] == "floorsample" {
+                // ほかの人が作った見本の店。検索やいいねを1台で試すための入口
+                FloorMapSample.view()
             } else {
                 mainContent
             }
@@ -31,7 +38,7 @@ struct ContentView: View {
         .onAppear {
             ConsoleLogger.shared.forceLog("ContentView appeared - isAuthenticated: \(authManager.isAuthenticated)")
             #if DEBUG
-            if ["mymap", "trip", "trips", "store"].contains(ProcessInfo.processInfo.environment["DOCO_PREVIEW"] ?? "") { return }
+            if ["mymap", "trip", "trips", "store", "floormap", "floorsample"].contains(ProcessInfo.processInfo.environment["DOCO_PREVIEW"] ?? "") { return }
             // Dev auth (DOCO_DEV_AUTH=1) はここで起動する。以前は MainTabView.onAppear
             // のみで呼んでいたが、MainTabView は認証済みでないと表示されないため
             // 未ログイン状態からは永遠に発動しなかった（鶏と卵）。
@@ -114,3 +121,35 @@ struct ContentView: View {
         .environmentObject(AuthManager.shared)
         .environmentObject(TermsService.shared)
 }
+
+#if DEBUG
+// MARK: - Floor Map Preview
+
+/// サインインせずに、メインの地図からフロアマップを開く流れを確認する
+private struct FloorMapPreviewMap: View {
+    @StateObject private var mapManager = FloorMapPreviewMap.kichijoji()
+    @StateObject private var locationManager = MapLocationService()
+
+    var body: some View {
+        MapContentView(
+            mapManager: mapManager,
+            locationManager: locationManager,
+            postManager: PostManager.shared,
+            authManager: AuthManager.shared,
+            showingCreatePost: .constant(false),
+            shouldMoveToCurrentLocation: .constant(false),
+            tappedLocation: .constant(nil),
+            vTipPoint: .constant(.zero)
+        )
+        .ignoresSafeArea()
+    }
+
+    private static func kichijoji() -> MapManager {
+        let manager = MapManager()
+        manager.hasSetInitialCamera = true
+        manager.cameraPosition = .camera(MapCamera(
+            centerCoordinate: CLLocationCoordinate2D(latitude: 35.7046, longitude: 139.5784), distance: 450))
+        return manager
+    }
+}
+#endif

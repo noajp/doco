@@ -26,6 +26,8 @@ struct MapContentView: View {
     // MapManagerのcameraPositionを直接Bindingで使用（タブ切り替え時の位置リセット防止）
 
     @State private var mapSelection: MapSelection<MKMapItem>? = nil
+    /// 地図で押したお店。フロアマップを全画面で開く
+    @State private var floorMapPlace: FloorMapPlace?
 
     // Debouncing for data fetching
     @State private var fetchDebounceTask: Task<Void, Never>?
@@ -267,8 +269,13 @@ struct MapContentView: View {
                 }
             }
         }
-        .onChange(of: mapSelection) { _, _ in
-            // POI選択時はコールアウトのみ表示（追加のシートは出さない）
+        .onChange(of: mapSelection) { _, selection in
+            // お店はフロアマップを開く。公園や飲食店などは今までどおりコールアウトのみ
+            guard let feature = selection?.feature, let place = FloorMapPlace(feature: feature) else { return }
+            floorMapPlace = place
+        }
+        .fullScreenCover(item: $floorMapPlace, onDismiss: { mapSelection = nil }) { place in
+            FloorMapView(place: place, user: FloorMapUser(id: authManager.currentUser?.id ?? "guest", name: ""))
         }
     }
 
