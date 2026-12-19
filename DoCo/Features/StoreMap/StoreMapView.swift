@@ -14,7 +14,7 @@ struct StoreMapView: View {
     @FocusState private var searchFocused: Bool
     @State private var showingSettings = false
     @State private var showingAuth = false
-    /// 下のカードの高さ。地図の「Apple Maps」ロゴと「Legal」をカードの上に出すのに使う
+    /// 下のカードの高さ（ホームインジケータの分を含む）。地図の「Apple Maps」ロゴと「Legal」をカードの上に出すのに使う
     @State private var bottomCardHeight: CGFloat = 0
 
     var body: some View {
@@ -30,14 +30,16 @@ struct StoreMapView: View {
                 if let store = viewModel.openStore {
                     storeHeader(store)
                     storeBody
+                        // 間取りと下のカードの間に、地図の「Apple Maps」ロゴと「Legal」が見える隙間をあける
+                        .padding(.bottom, 20)
                         .transition(.scale(scale: 0.4).combined(with: .opacity))
                     StoreSheet(viewModel: viewModel)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomCardHeight = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { bottomCardHeight = $0 }
                 } else {
                     cityHeader
                     Spacer()
                     citySheet
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomCardHeight = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { bottomCardHeight = $0 }
                 }
             }
             .animation(.smooth(duration: 0.45), value: viewModel.openStoreID)
