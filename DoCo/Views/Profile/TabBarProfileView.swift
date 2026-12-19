@@ -168,12 +168,7 @@ struct TabBarProfileView: View {
                         .frame(maxWidth: .infinity)
                     } else {
 
-                    if isOwnProfile {
-                        MyMapEntryRow(posts: viewModel.userPosts) {
-                            showingMyMap = true
-                        }
-                        TripsEntryRow { showingTrips = true }
-                    }
+                    // 「My Map」「Trips」への入口は外した（画面のコードは残している）
 
                     // Content Tab Selector
                     ProfileContentTabBar(selectedTab: $selectedContentTab)
