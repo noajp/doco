@@ -60,8 +60,9 @@ final class StoreMapViewModel {
     var nameDraft = ""
     /// ドラッグ中の部品（新しく置く部品 or 動かしている部品）と指の位置（global）
     private(set) var drag: BuilderDrag?
-    /// マス目の画面上の位置（global）。ドロップ先の計算に使う
+    /// 間取りの画面上の位置（global）と座標変換。ドロップ先のマスの計算に使う
     var planFrame: CGRect = .zero
+    var planProjection = IsoProjection(size: .zero)
 
     struct BuilderDrag: Equatable {
         let kind: BuilderPartKind
@@ -83,7 +84,7 @@ final class StoreMapViewModel {
 
     var floors: [StoreFloor] {
         guard let store = openStore else { return [] }
-        if isBuilding { return [StoreFloor(id: "1F", name: "売場", startLabel: "入口", shelves: [])] }
+        if isBuilding { return [StoreFloor(id: "1F", name: "売場", parts: parts)] }
         return store.floors ?? []
     }
 
@@ -96,10 +97,10 @@ final class StoreMapViewModel {
         return nil
     }
 
-    var targetShelfOnCurrentFloor: StoreShelf? {
-        guard let target, let floor = currentFloor, target.floorID == floor.id,
-              floor.shelves.indices.contains(target.shelfIndex) else { return nil }
-        return floor.shelves[target.shelfIndex]
+    var targetShelfOnCurrentFloor: BuilderPart? {
+        guard let target, let floor = currentFloor, target.floorID == floor.id else { return nil }
+        let shelves = floor.shelves
+        return shelves.indices.contains(target.shelfIndex) ? shelves[target.shelfIndex] : nil
     }
 
     var popularQueries: [String] {
@@ -111,10 +112,11 @@ final class StoreMapViewModel {
 
 
     func whereText(_ item: ItemLocation) -> String {
-        guard let floor = openStore?.floors?.first(where: { $0.id == item.floorID }),
-              floor.shelves.indices.contains(item.shelfIndex) else { return item.floorID }
-        let shelf = floor.shelves[item.shelfIndex]
-        return [item.floorID, "\(shelf.number)番通路", item.detail].compactMap { $0 }.joined(separator: " · ")
+        guard let shelves = openStore?.floors?.first(where: { $0.id == item.floorID })?.shelves,
+              shelves.indices.contains(item.shelfIndex) else { return item.floorID }
+        let shelf = shelves[item.shelfIndex]
+        let aisle = shelf.name.isEmpty ? "\(item.shelfIndex + 1)番通路" : "\(item.shelfIndex + 1)番「\(shelf.name)」"
+        return [item.floorID, aisle, item.detail].compactMap { $0 }.joined(separator: " · ")
     }
 
     // MARK: - Opening / Closing
@@ -210,13 +212,13 @@ final class StoreMapViewModel {
         phase = .registering
     }
 
-    func tapShelf(_ shelf: StoreShelf) {
+    func tapShelf(_ shelf: BuilderPart) {
         switch phase {
         case .registering:
-            guard let floor = currentFloor else { return }
+            guard let floor = currentFloor, let index = floor.shelves.firstIndex(where: { $0.id == shelf.id }) else { return }
             let name = InputValidator.sanitizeText(query, maxLength: 40)
             guard !name.isEmpty else { return }
-            let item = ItemLocation(storeID: openStoreID ?? "", name: name, floorID: floor.id, shelfIndex: shelf.id,
+            let item = ItemLocation(storeID: openStoreID ?? "", name: name, floorID: floor.id, shelfIndex: index,
                                     detail: nil, registeredBy: StoreMapMockData.me, confirmedText: "たった今", helpedCount: 0)
             items.append(item)
             registeredItem = item
@@ -246,8 +248,9 @@ final class StoreMapViewModel {
     // MARK: - Builder
 
     private func startBuilder() {
-        // 入口だけ置いた状態から始める
-        parts = [BuilderPart(kind: .entrance, column: 4, row: BuilderGrid.rows - 1)]
+        // 奥の壁と入口だけ置いた状態から始める
+        parts = (0..<BuilderGrid.columns).map { BuilderPart(kind: .wall, column: $0, row: 0) }
+            + [BuilderPart(kind: .entrance, column: 4, row: BuilderGrid.rows - 1)]
         tool = nil; editingPartID = nil; nameDraft = ""; drag = nil
         phase = .build
     }
@@ -268,13 +271,12 @@ final class StoreMapViewModel {
         editingPartID = nil
     }
 
-    /// 指の位置（global）から、部品の中心が来るマス目を求める。マス目の外なら nil
+    /// 指の位置（global）から、部品の中心が来るマス目を求める。床の外なら nil
     private func cell(at point: CGPoint, for kind: BuilderPartKind) -> (column: Int, row: Int)? {
-        guard planFrame.width > 0, planFrame.contains(point) else { return nil }
-        let cw = planFrame.width / CGFloat(BuilderGrid.columns)
-        let rh = planFrame.height / CGFloat(BuilderGrid.rows)
-        let column = Int(((point.x - planFrame.minX) / cw - CGFloat(kind.columns) / 2).rounded())
-        let row = Int(((point.y - planFrame.minY) / rh - CGFloat(kind.rows) / 2).rounded())
+        let local = CGPoint(x: point.x - planFrame.minX, y: point.y - planFrame.minY)
+        guard let c = planProjection.cell(at: local) else { return nil }
+        let column = c.column - (kind.columns - 1) / 2
+        let row = c.row - (kind.rows - 1) / 2
         return (min(max(column, 0), BuilderGrid.columns - kind.columns),
                 min(max(row, 0), BuilderGrid.rows - kind.rows))
     }
@@ -356,19 +358,12 @@ final class StoreMapViewModel {
     /// 間取りを公開すると、その店で検索と登録ができるようになる
     func publishLayout() {
         guard publishBlocker == nil, let i = stores.firstIndex(where: { $0.id == openStoreID }) else { return }
-        let shelfParts = parts.filter { $0.kind.isShelf }.sorted { ($0.row, $0.column) < ($1.row, $1.column) }
-        let shelves = shelfParts.enumerated().map { n, p in
-            StoreShelf(id: n, number: n + 1, name: p.name.isEmpty && p.kind == .fridge ? "冷蔵ケース" : p.name,
-                       frame: BuilderGrid.frame(column: p.column, row: p.row, kind: p.kind, inset: 2),
-                       isVertical: p.kind == .shelfV)
+        let named = parts.map { part -> BuilderPart in
+            var p = part
+            if p.kind == .fridge && p.name.isEmpty { p.name = "冷蔵ケース" }
+            return p
         }
-        let decor = parts.filter { !$0.kind.isShelf }.map {
-            FloorDecor(kind: $0.kind, frame: BuilderGrid.frame(column: $0.column, row: $0.row, kind: $0.kind, inset: 2))
-        }
-        let entrance = decor.first { $0.kind == .entrance }?.frame
-        let floor = StoreFloor(id: "1F", name: "売場", startLabel: "入口", shelves: shelves, decor: decor,
-                               startPoint: entrance.map { CGPoint(x: $0.midX, y: $0.minY) } ?? FloorPlanGeometry.start)
-        stores[i].floors = [floor]
+        stores[i].floors = [StoreFloor(id: "1F", name: "売場", parts: named)]
         stores[i].contributorCount = 1
         floorID = "1F"
         parts = []

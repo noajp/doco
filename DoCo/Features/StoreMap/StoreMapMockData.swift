@@ -30,10 +30,8 @@ enum StoreMapMockData {
             MockStore(id: homeCenterID, name: "ホームセンター みどり",
                       coordinate: CLLocationCoordinate2D(latitude: 35.70560, longitude: 139.57660),
                       tint: Color(red: 0.06, green: 0.46, blue: 0.43),
-                      floors: [StoreFloor(id: "1F", name: "工具・園芸", startLabel: "入口",
-                                          shelves: ShelfLayout.rowShelves(count: 8) {
-                                              ["工具", "ネジ・金具", "塗料", "木材", "園芸", "農具", "収納", "電材"][$0]
-                                          })],
+                      floors: [StoreFloor.standard(id: "1F", name: "工具・園芸", entranceLabel: "入口",
+                                                   shelfNames: ["工具", "ネジ・金具", "塗料", "木材", "園芸", "農具", "収納", "電材"])],
                       itemCount: 89, contributorCount: 6),
             MockStore(id: drugstoreID, name: "ドラッグ あおば",
                       coordinate: CLLocationCoordinate2D(latitude: 35.70250, longitude: 139.58180),
@@ -42,19 +40,14 @@ enum StoreMapMockData {
         ]
     }
 
-    private static func floor(_ id: String, _ name: String, start: String, offset: Int, _ names: [String]) -> StoreFloor {
-        StoreFloor(id: id, name: name, startLabel: start,
-                   shelves: ShelfLayout.rowShelves(count: names.count, numberOffset: offset) { names[$0] })
-    }
-
     private static var supermarketFloors: [StoreFloor] {
         [
-            floor("3F", "家電・インテリア", start: "エスカレーター", offset: 20,
-                  ["照明", "配線", "スマホ用品", "調理家電", "季節家電", "寝具", "カーテン", "インテリア", "工具", "園芸"]),
-            floor("2F", "日用品", start: "エスカレーター", offset: 10,
-                  ["日用品", "洗剤", "文具", "キッチン", "掃除用品", "電池・電球", "衛生用品", "化粧品", "医薬品", "ペット"]),
-            floor("1F", "食品", start: "入口", offset: 0,
-                  ["青果", "精肉", "鮮魚", "惣菜", "パン", "乳製品", "菓子", "飲料", "調味料", "冷凍食品"])
+            .standard(id: "3F", name: "家電・インテリア", entranceLabel: "エスカレーター",
+                      shelfNames: ["照明", "配線", "スマホ用品", "調理家電", "季節家電", "寝具", "インテリア", "工具"]),
+            .standard(id: "2F", name: "日用品", entranceLabel: "エスカレーター",
+                      shelfNames: ["日用品", "洗剤", "文具", "キッチン", "掃除用品", "電池・電球", "衛生用品", "化粧品"]),
+            .standard(id: "1F", name: "食品", entranceLabel: "入口",
+                      shelfNames: ["青果", "精肉", "鮮魚", "惣菜", "パン", "乳製品", "菓子", "飲料"], fridgeAt: 5)
         ]
     }
 

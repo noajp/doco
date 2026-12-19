@@ -194,20 +194,28 @@ struct StoreMapView: View {
     }
 
     private var storeBody: some View {
-        HStack(alignment: .top, spacing: 10) {
-            if viewModel.isBuilding {
-                BuilderPlanView(viewModel: viewModel)
-                    .aspectRatio(FloorPlanGeometry.size.width / FloorPlanGeometry.size.height, contentMode: .fit)
-                    .padding(10)
-                    .softCard(radius: 24)
-            } else if let floor = viewModel.currentFloor {
-                FloorPlanView(floor: floor, viewModel: viewModel)
-                    .id(floor.id)
-                    .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
-                    .padding(10)
-                    .softCard(radius: 24)
+        ZStack(alignment: .topTrailing) {
+            if let floor = viewModel.currentFloor {
+                ZStack(alignment: .topLeading) {
+                    LinearGradient(colors: [Color(red: 0.985, green: 0.985, blue: 0.99), Color(red: 0.945, green: 0.95, blue: 0.955)],
+                                   startPoint: .top, endPoint: .bottom)
+                    Text("\(floor.id)  \(floor.name)")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(StoreMapStyle.secondary)
+                        .padding(.leading, 16).padding(.top, 14)
+                    IsoPlanView(parts: floor.parts, viewModel: viewModel,
+                                showsGrid: viewModel.isBuilding,
+                                highlightedID: viewModel.targetShelfOnCurrentFloor?.id,
+                                pickable: viewModel.phase == .registering)
+                        .padding(.horizontal, 8).padding(.top, 30).padding(.bottom, 8)
+                        .id(floor.id)
+                        .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .softCard(radius: 24)
             }
             FloorSwitcher(viewModel: viewModel)
+                .padding(10)
         }
         .animation(.snappy, value: viewModel.floorID)
         .padding(.horizontal, 16)
