@@ -71,9 +71,7 @@ struct ContentView: View {
                     // 3段階を、スプラッシュ→マップの2段階にする）
                     launchSplash
                 } else if termsService.hasAcceptedCurrentTerms {
-                    // 売場マップをメイン画面にする。旧来の地図SNS（MainTabView）は
-                    // コードを残したまま、ここから外しているだけ
-                    StoreMapView(showsSettings: true)
+                    MainTabView()
                 } else {
                     NavigationStack {
                         EULAAcceptanceView()
