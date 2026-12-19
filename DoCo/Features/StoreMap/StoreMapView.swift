@@ -7,8 +7,13 @@ import SwiftUI
 import MapKit
 
 struct StoreMapView: View {
+    /// サインイン後のメイン画面として使うときだけ、設定（アカウント・ログアウト）への入口を出す
+    var showsSettings = false
+
     @State private var viewModel = StoreMapViewModel()
     @FocusState private var searchFocused: Bool
+    @State private var showingSettings = false
+    @State private var showingAuth = false
 
     var body: some View {
         ZStack {
@@ -37,6 +42,11 @@ struct StoreMapView: View {
         .onChange(of: viewModel.query) { _, _ in viewModel.searchChanged() }
         .sensoryFeedback(.impact(weight: .light), trigger: viewModel.likesGiven)
         .sensoryFeedback(.success, trigger: viewModel.phase == .registered)
+        .sheet(isPresented: $showingSettings) {
+            NavigationStack {
+                SettingsView(isPresented: $showingSettings, showingAuth: $showingAuth)
+            }
+        }
     }
 
     // MARK: - Map
@@ -69,8 +79,17 @@ struct StoreMapView: View {
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             LikesBadge(count: viewModel.receivedLikes)
+            if showsSettings {
+                Button { showingSettings = true } label: {
+                    Image(systemName: "person.crop.circle")
+                        .font(.system(size: 22, weight: .regular))
+                        .foregroundStyle(StoreMapStyle.ink)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("設定")
+            }
         }
-        .padding(.leading, 18).padding(.trailing, 8)
+        .padding(.leading, 18).padding(.trailing, 4)
         .frame(height: 52)
         .softCard(radius: 26)
         .padding(.horizontal, 16)
