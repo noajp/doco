@@ -197,7 +197,13 @@ struct MainTabView: View {
             }
             // 青枠(友達ピン)判定のためフィルタ未使用時もフォローIDを読み込む
             Task { await mapManager.refreshFollowingIds() }
-            locationManager.startLocationServices()
+            // 位置情報: まだ一度も聞いていなければ、最初に開いたときに許可ダイアログを出す
+            // （許可されれば delegate 経由で startLocationServices() が走る）
+            if locationManager.authorizationStatus == .notDetermined {
+                locationManager.requestLocation()
+            } else {
+                locationManager.startLocationServices()
+            }
 
             #if DEBUG
             authManager.enableDevelopmentAuth()
