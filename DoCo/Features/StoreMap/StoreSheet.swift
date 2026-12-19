@@ -31,8 +31,7 @@ struct StoreSheet: View {
         case .missing: missing
         case .registering: registering
         case .registered: registered
-        case .buildTemplate: buildTemplate
-        case .buildNames: buildNames
+        case .build: build
         }
     }
 
@@ -191,68 +190,12 @@ struct StoreSheet: View {
 
     // MARK: - Builder
 
-    private var buildTemplate: some View {
+    private var build: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("この店の間取りを作ろう").font(.system(size: 20, weight: .bold))
-            Text("型を選んで、棚の数を合わせるだけ。写真はいりません。")
-                .font(.system(size: 13))
-                .foregroundStyle(StoreMapStyle.secondary)
-            HStack(spacing: 8) {
-                ForEach(FloorTemplate.allCases) { t in
-                    let on = viewModel.template == t
-                    Button { viewModel.template = t } label: {
-                        VStack(spacing: 6) {
-                            Image(systemName: t.symbol).font(.system(size: 18, weight: .semibold))
-                            Text(t.title).font(.system(size: 12, weight: .bold))
-                        }
-                        .foregroundStyle(StoreMapStyle.ink)
-                        .frame(maxWidth: .infinity, minHeight: 62)
-                        .background(on ? StoreMapStyle.accentSoft : StoreMapStyle.canvas,
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(on ? StoreMapStyle.accent : .clear, lineWidth: 2))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            HStack(spacing: 8) {
-                Text("棚の数").font(.system(size: 13)).foregroundStyle(StoreMapStyle.secondary)
-                stepButton("minus", label: "棚を減らす") { viewModel.changeShelfCount(by: -1) }
-                Text("\(viewModel.shelfCount)")
-                    .font(.system(size: 18, weight: .bold)).monospacedDigit()
-                    .frame(width: 28)
-                    .contentTransition(.numericText())
-                stepButton("plus", label: "棚を増やす") { viewModel.changeShelfCount(by: 1) }
-                Button("次へ") { viewModel.toNames() }
-                    .buttonStyle(InkButtonStyle())
-            }
-            .animation(.snappy, value: viewModel.shelfCount)
-        }
-    }
-
-    private func stepButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(StoreMapStyle.ink)
-                .frame(width: 44, height: 44)
-                .background(StoreMapStyle.canvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-
-    private var buildNames: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("看板の文字を入れる").font(.system(size: 20, weight: .bold))
-            Text("棚をタップして、天井の看板の文字を入力 · \(viewModel.namedCount)/\(viewModel.shelfCount)")
-                .font(.system(size: 13))
-                .foregroundStyle(StoreMapStyle.secondary)
-            if let number = viewModel.editingShelfNumber {
-                Text("通路\(number) の看板").font(.system(size: 13, weight: .bold))
+            Text("部品を置いて、店内をつくろう").font(.system(size: 20, weight: .bold))
+            if viewModel.editingPart != nil {
                 HStack(spacing: 8) {
-                    TextField("例：ティッシュ・トイレ紙", text: $viewModel.nameDraft)
+                    TextField("看板の文字（例：電池・電球）", text: $viewModel.nameDraft)
                         .font(.system(size: 15))
                         .submitLabel(.done)
                         .onSubmit { viewModel.saveName() }
@@ -265,20 +208,18 @@ struct StoreSheet: View {
                         .background(StoreMapStyle.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             } else {
-                Label("全部の看板が入りました", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(StoreMapStyle.accentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Text("部品を間取りにドラッグ。置いた棚をタップすると看板の文字が入れられます。外に出すと消えます。")
+                    .font(.system(size: 13))
+                    .foregroundStyle(StoreMapStyle.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 10) {
-                Button("戻る") { viewModel.backToTemplate() }
-                    .buttonStyle(OutlineButtonStyle())
-                    .frame(width: 96)
-                Button("この間取りを公開する") { viewModel.publishLayout() }
-                    .buttonStyle(InkButtonStyle())
+            BuilderPalette(viewModel: viewModel)
+            Button(viewModel.publishBlocker ?? "この間取りを公開する（棚 \(viewModel.shelfPartCount)）") {
+                viewModel.publishLayout()
             }
-            .padding(.top, 4)
+            .buttonStyle(InkButtonStyle(fill: viewModel.publishBlocker == nil ? StoreMapStyle.ink : StoreMapStyle.line,
+                                        foreground: viewModel.publishBlocker == nil ? .white : StoreMapStyle.secondary))
+            .disabled(viewModel.publishBlocker != nil)
         }
     }
 }

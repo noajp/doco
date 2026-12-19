@@ -38,7 +38,8 @@ struct StoreMapView: View {
             }
             .animation(.smooth(duration: 0.45), value: viewModel.openStoreID)
         }
-        .onChange(of: viewModel.selectedStoreID) { _, id in viewModel.openStore(id) }
+        .overlay { BuilderDragPreview(viewModel: viewModel) }
+        .onChange(of: viewModel.mapSelection) { _, selection in viewModel.handleSelection(selection) }
         .onChange(of: viewModel.query) { _, _ in viewModel.searchChanged() }
         .sensoryFeedback(.impact(weight: .light), trigger: viewModel.likesGiven)
         .sensoryFeedback(.success, trigger: viewModel.phase == .registered)
@@ -52,16 +53,18 @@ struct StoreMapView: View {
     // MARK: - Map
 
     private var map: some View {
-        Map(position: $viewModel.camera, selection: $viewModel.selectedStoreID) {
-            ForEach(viewModel.stores) { store in
+        Map(position: $viewModel.camera, selection: $viewModel.mapSelection) {
+            ForEach(viewModel.stores.filter { !$0.isApplePOI || $0.hasLayout }) { store in
                 Annotation(store.name, coordinate: store.coordinate, anchor: .bottom) {
                     StorePin(store: store, isOpen: viewModel.openStoreID == store.id)
                 }
-                .tag(store.id)
+                .tag(MapSelection(store.id))
                 .annotationTitles(.hidden)
             }
         }
-        .mapStyle(.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
+        // Apple マップにもともとあるお店のアイコンも出して、タップできるようにする
+        .mapStyle(.standard(elevation: .realistic, emphasis: .muted,
+                            pointsOfInterest: .including([.store, .pharmacy, .foodMarket, .bakery])))
         .ignoresSafeArea()
     }
 
@@ -72,7 +75,7 @@ struct StoreMapView: View {
             Text("DoCo")
                 .font(.system(size: 18, weight: .heavy, design: .rounded))
                 .foregroundStyle(StoreMapStyle.ink)
-            Text("お店をタップすると中が見られます")
+            Text("地図のお店をタップすると中が見られます")
                 .font(.system(size: 13))
                 .foregroundStyle(StoreMapStyle.secondary)
                 .lineLimit(1)
@@ -99,7 +102,7 @@ struct StoreMapView: View {
         VStack(alignment: .leading, spacing: 12) {
             Capsule().fill(StoreMapStyle.line).frame(width: 40, height: 5).frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 2) {
-                Text("近くのお店 \(viewModel.stores.count)件")
+                Text("近くのお店")
                     .font(.system(size: 20, weight: .bold))
                 Text("店内の間取りは、来た人みんなで作っています")
                     .font(.system(size: 13))
@@ -107,8 +110,8 @@ struct StoreMapView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    ForEach(viewModel.stores) { store in
-                        Button { viewModel.selectedStoreID = store.id } label: { StoreCard(store: store) }
+                    ForEach(viewModel.stores.filter { !$0.isApplePOI }) { store in
+                        Button { viewModel.openStore(store.id) } label: { StoreCard(store: store) }
                             .buttonStyle(.plain)
                     }
                 }
@@ -192,7 +195,12 @@ struct StoreMapView: View {
 
     private var storeBody: some View {
         HStack(alignment: .top, spacing: 10) {
-            if let floor = viewModel.currentFloor {
+            if viewModel.isBuilding {
+                BuilderPlanView(viewModel: viewModel)
+                    .aspectRatio(FloorPlanGeometry.size.width / FloorPlanGeometry.size.height, contentMode: .fit)
+                    .padding(10)
+                    .softCard(radius: 24)
+            } else if let floor = viewModel.currentFloor {
                 FloorPlanView(floor: floor, viewModel: viewModel)
                     .id(floor.id)
                     .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))

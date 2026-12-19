@@ -16,7 +16,15 @@ struct FloorPlanView: View {
             let scale = min(geo.size.width / plan.width, geo.size.height / plan.height)
             ZStack(alignment: .topLeading) {
                 floorBase
-                checkout
+                if floor.decor.isEmpty {
+                    checkout
+                } else {
+                    ForEach(floor.decor) { d in
+                        PartTile(kind: d.kind, label: d.kind.shortLabel)
+                            .frame(width: d.frame.width, height: d.frame.height)
+                            .position(x: d.frame.midX, y: d.frame.midY)
+                    }
+                }
                 ForEach(floor.shelves) { shelf in
                     ShelfButton(shelf: shelf, look: look(for: shelf)) { viewModel.tapShelf(shelf) }
                         .frame(width: shelf.frame.width, height: shelf.frame.height)
@@ -32,7 +40,7 @@ struct FloorPlanView: View {
                         .allowsHitTesting(false)
                         .transition(.scale.combined(with: .opacity))
                 }
-                startLabel
+                if floor.decor.isEmpty { startLabel }
             }
             .frame(width: plan.width, height: plan.height)
             .scaleEffect(scale, anchor: .center)
@@ -87,11 +95,11 @@ struct FloorPlanView: View {
 
     /// 入口（エスカレーター）から棚の前までの固定ルート。位置は測らないのでズレない
     private func routePoints(to shelf: StoreShelf) -> [CGPoint] {
-        let start = FloorPlanGeometry.start
+        let start = floor.startPoint
         let f = shelf.frame
         if shelf.isVertical {
-            let ax = f.minX < 150 ? f.maxX + 10 : f.minX - 10
-            return [start, CGPoint(x: start.x, y: 318), CGPoint(x: ax, y: 318), CGPoint(x: ax, y: f.midY)]
+            let ax = f.minX < FloorPlanGeometry.size.width / 2 ? f.maxX + 10 : f.minX - 10
+            return [start, CGPoint(x: start.x, y: f.midY), CGPoint(x: ax, y: f.midY)]
         }
         let ay = f.maxY + 14
         return [start, CGPoint(x: start.x, y: ay), CGPoint(x: f.midX, y: ay)]
@@ -101,9 +109,6 @@ struct FloorPlanView: View {
 
     private func look(for shelf: StoreShelf) -> ShelfButton.Look {
         switch viewModel.phase {
-        case .buildTemplate, .buildNames:
-            if viewModel.isEditing(shelf) { return .editing }
-            return shelf.name.isEmpty ? .unnamed : .normal
         case .registering:
             return .pickable
         default:
@@ -209,6 +214,62 @@ private struct TargetPin: View {
                 .font(.system(size: 10))
                 .foregroundStyle(StoreMapStyle.ink)
                 .rotationEffect(.degrees(180))
+        }
+    }
+}
+
+// MARK: - Part Tile
+
+/// 間取りづくりの部品の見た目（マス目・公開後の間取り・ドラッグ中の影で共通）
+struct PartTile: View {
+    let kind: BuilderPartKind
+    let label: String
+    var isEditing = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: kind == .entrance ? 12 : 5, style: .continuous)
+            .fill(fill)
+            .overlay(
+                RoundedRectangle(cornerRadius: kind == .entrance ? 12 : 5, style: .continuous)
+                    .strokeBorder(isEditing ? StoreMapStyle.accent : stroke, lineWidth: isEditing ? 3 : 1)
+            )
+            .overlay {
+                let text = Text(label)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(foreground)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                if kind == .shelfV {
+                    text.fixedSize().rotationEffect(.degrees(90))
+                } else {
+                    text.padding(.horizontal, 3)
+                }
+            }
+            .shadow(color: .black.opacity(0.08), radius: 0, y: 2)
+    }
+
+    private var fill: Color {
+        switch kind {
+        case .shelfH, .shelfV: return .white
+        case .fridge: return Color(red: 0.89, green: 0.94, blue: 1.0)
+        case .register: return StoreMapStyle.indoorWall
+        case .entrance: return StoreMapStyle.ink
+        }
+    }
+
+    private var stroke: Color {
+        switch kind {
+        case .fridge: return Color(red: 0.72, green: 0.83, blue: 0.96)
+        case .entrance, .register: return .clear
+        default: return StoreMapStyle.shelfStroke
+        }
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .entrance: return .white
+        case .fridge: return Color(red: 0.12, green: 0.31, blue: 0.54)
+        default: return Color(red: 0.25, green: 0.27, blue: 0.30)
         }
     }
 }

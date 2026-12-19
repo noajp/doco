@@ -42,6 +42,17 @@ struct StoreFloor: Identifiable, Equatable {
     let name: String     // "食品" など
     let startLabel: String
     var shelves: [StoreShelf]
+    /// 部品で作った間取りのレジ・入口。空なら標準のレジと出発点を描く
+    var decor: [FloorDecor] = []
+    /// ルートの出発点（入口・エスカレーター）
+    var startPoint: CGPoint = FloorPlanGeometry.start
+}
+
+/// 棚以外の部品（レジ・入口）
+struct FloorDecor: Identifiable, Equatable {
+    let id = UUID()
+    let kind: BuilderPartKind
+    let frame: CGRect
 }
 
 // MARK: - Item Location
@@ -72,73 +83,83 @@ struct MockStore: Identifiable {
     var floors: [StoreFloor]?
     var itemCount: Int
     var contributorCount: Int
+    /// Apple マップにもともとあるお店（タップされて初めて加わる）
+    var isApplePOI = false
 
     var hasLayout: Bool { floors != nil }
 }
 
-// MARK: - Layout Template
+// MARK: - Builder Parts
 
-/// 間取りの型。自由に描かせず、型と棚の数だけ選んでもらう
-enum FloorTemplate: String, CaseIterable, Identifiable {
-    case rows, columns, convenience
+/// 間取りづくりの部品。マイクラのようにマス目に並べて店内を埋めていく
+enum BuilderPartKind: String, CaseIterable, Identifiable {
+    case shelfH, shelfV, fridge, register, entrance
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .rows: return "横に通路"
-        case .columns: return "縦に通路"
-        case .convenience: return "コンビニ型"
+        case .shelfH: return "棚（横）"
+        case .shelfV: return "棚（縦）"
+        case .fridge: return "冷蔵ケース"
+        case .register: return "レジ"
+        case .entrance: return "入口"
         }
     }
 
-    var symbol: String {
+    /// 置いたときの短い表示
+    var shortLabel: String {
         switch self {
-        case .rows: return "line.3.horizontal"
-        case .columns: return "rectangle.split.3x1"
-        case .convenience: return "square.dashed.inset.filled"
+        case .shelfH, .shelfV: return "棚"
+        case .fridge: return "冷蔵"
+        case .register: return "レジ"
+        case .entrance: return "入口"
         }
     }
 
-    static let shelfRange = 4...10
-
-    /// 型と棚の数から棚の配置を作る（座標は FloorPlanGeometry 基準）
-    func makeShelves(count: Int, names: [String]) -> [StoreShelf] {
-        let n = min(max(count, Self.shelfRange.lowerBound), Self.shelfRange.upperBound)
-        func name(_ i: Int) -> String { i < names.count ? names[i] : "" }
-
+    /// マス目の大きさ
+    var columns: Int {
         switch self {
-        case .rows:
-            return Self.rowShelves(count: n) { name($0) }
-        case .columns:
-            let spacing = n > 1 ? 238.0 / Double(n - 1) : 0
-            let width = min(26.0, floor(spacing) - 8)
-            return (0..<n).map { i in
-                StoreShelf(id: i, number: i + 1, name: name(i),
-                           frame: CGRect(x: 20 + Double(i) * spacing, y: 50, width: width, height: 250),
-                           isVertical: true)
-            }
-        case .convenience:
-            // 壁沿いの3本（奥・左・右）＋ 中央のゴンドラ
-            let walls: [(CGRect, Bool)] = [
-                (CGRect(x: 14, y: 44, width: 276, height: 22), false),
-                (CGRect(x: 14, y: 80, width: 22, height: 220), true),
-                (CGRect(x: 268, y: 80, width: 22, height: 220), true)
-            ]
-            return (0..<n).map { i in
-                let (frame, vertical): (CGRect, Bool)
-                if i < walls.count {
-                    (frame, vertical) = walls[i]
-                } else {
-                    let k = i - walls.count
-                    frame = CGRect(x: k % 2 == 0 ? 44 : 158, y: 92 + Double(k / 2) * 52, width: 96, height: 22)
-                    vertical = false
-                }
-                return StoreShelf(id: i, number: i + 1, name: name(i), frame: frame, isVertical: vertical)
-            }
+        case .shelfH, .fridge: return 3
+        case .shelfV: return 1
+        case .register, .entrance: return 2
         }
     }
 
+    var rows: Int { self == .shelfV ? 3 : 1 }
+
+    /// 商品を登録できる部品か
+    var isShelf: Bool { self == .shelfH || self == .shelfV || self == .fridge }
+}
+
+/// マス目に置いた部品1つ
+struct BuilderPart: Identifiable, Equatable {
+    let id = UUID()
+    let kind: BuilderPartKind
+    var column: Int
+    var row: Int
+    var name = ""
+
+    var label: String { name.isEmpty ? kind.shortLabel : name }
+}
+
+enum BuilderGrid {
+    static let columns = 10
+    static let rows = 13
+
+    /// マス目の位置を間取り座標系（FloorPlanGeometry）の枠に変える
+    static func frame(column: Int, row: Int, kind: BuilderPartKind, inset: CGFloat = 0) -> CGRect {
+        let cw = FloorPlanGeometry.size.width / CGFloat(columns)
+        let rh = FloorPlanGeometry.size.height / CGFloat(rows)
+        return CGRect(x: CGFloat(column) * cw, y: CGFloat(row) * rh,
+                      width: CGFloat(kind.columns) * cw, height: CGFloat(kind.rows) * rh)
+            .insetBy(dx: inset, dy: inset)
+    }
+}
+
+// MARK: - Shelf Layout
+
+enum ShelfLayout {
     /// 左右2列で上から並べる標準の配置
     static func rowShelves(count: Int, numberOffset: Int = 0, name: (Int) -> String) -> [StoreShelf] {
         (0..<count).map { i in

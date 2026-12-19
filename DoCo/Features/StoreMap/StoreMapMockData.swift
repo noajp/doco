@@ -31,7 +31,7 @@ enum StoreMapMockData {
                       coordinate: CLLocationCoordinate2D(latitude: 35.70560, longitude: 139.57660),
                       tint: Color(red: 0.06, green: 0.46, blue: 0.43),
                       floors: [StoreFloor(id: "1F", name: "工具・園芸", startLabel: "入口",
-                                          shelves: FloorTemplate.rowShelves(count: 8) {
+                                          shelves: ShelfLayout.rowShelves(count: 8) {
                                               ["工具", "ネジ・金具", "塗料", "木材", "園芸", "農具", "収納", "電材"][$0]
                                           })],
                       itemCount: 89, contributorCount: 6),
@@ -44,7 +44,7 @@ enum StoreMapMockData {
 
     private static func floor(_ id: String, _ name: String, start: String, offset: Int, _ names: [String]) -> StoreFloor {
         StoreFloor(id: id, name: name, startLabel: start,
-                   shelves: FloorTemplate.rowShelves(count: names.count, numberOffset: offset) { names[$0] })
+                   shelves: ShelfLayout.rowShelves(count: names.count, numberOffset: offset) { names[$0] })
     }
 
     private static var supermarketFloors: [StoreFloor] {
