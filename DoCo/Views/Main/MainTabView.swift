@@ -732,7 +732,7 @@ private struct TabBarGlass: ViewModifier {
             // Clearバリアント: Regularの白いフロスト(白濁)を避け、
             // プロフィール右上のピンと同等の「素通し」感にする
             content
-                .glassEffect(.clear.interactive(), in: Capsule())
+                .glassEffect(.clear.tint(.black.opacity(0.35)).interactive(), in: Capsule())
         } else {
             content
                 .background(.ultraThinMaterial, in: Capsule())
